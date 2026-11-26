@@ -42,4 +42,11 @@ describe('retentionCohortQuery', () => {
       expect(q).not.toContain("InvoiceDateKey >=");
     }
   });
+
+  test('the overview rows cover every non-credit-note document and flag which ones are FACT', () => {
+    expect(OPEN_FACT_ROWS_QUERY).toContain("LEFT JOIN dim.Dim_DocumentType dt");
+    expect(OPEN_FACT_ROWS_QUERY).not.toContain("AND RTRIM(dt.DocumentTypeCode) = 'FACT'\n  WHERE");
+    expect(OPEN_FACT_ROWS_QUERY).toContain("AS IsFact");
+    expect(OPEN_FACT_ROWS_QUERY).toContain('a.IsCreditNote = 0');
+  });
 });

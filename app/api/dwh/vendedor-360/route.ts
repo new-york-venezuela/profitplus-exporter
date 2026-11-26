@@ -4,9 +4,7 @@ import { getDwhPool } from '@/lib/db/dwh-mssql';
 import { getDb } from '@/lib/db/sqlite';
 import { sellerTargets } from '@/lib/db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
-import {
-  buildDateWhereClause, jsonWithCache, usdConversionJoin, returnsUsdConversionJoin, dualAmountExpr, getUsdRate,
-} from '@/app/api/dwh/lib/query-builder';
+import { buildDateWhereClause, jsonWithCache, usdConversionJoin, returnsUsdConversionJoin, dualAmountExpr, getUsdRate, arInvoiceRateJoin } from '@/app/api/dwh/lib/query-builder';
 import { resolveQuotaSum } from './quota-resolution';
 import { classifyCustomers, type EntitySaleHistory } from './customer-classification';
 import { fetchSellerCoverage } from '@/lib/dwh/seller-coverage';
@@ -75,7 +73,7 @@ function sellerCobranzaQuery(dateWhere: string): string {
       SUM(a.OutstandingBalance) AS AmountBs,
       SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
       AND c.LegalEntityKey IN (
@@ -93,7 +91,7 @@ const BASELINE_AGING_QUERY = `
     SUM(a.OutstandingBalance) AS AmountBs,
     SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
   FROM fact.Fact_AR_Snapshot a
-  ${usdConversionJoin('a', 'SnapshotDateKey')}
+  ${arInvoiceRateJoin('a')}
   WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
   GROUP BY AgingBucket
 `;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireDwhAccess } from '@/lib/dwh/access';
 import { getDwhPool } from '@/lib/db/dwh-mssql';
-import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
+import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, type Dimension, arInvoiceRateJoin } from '@/app/api/dwh/lib/query-builder';
 import { parseTrendBucket } from '@/app/api/dwh/lib/trend-bucket';
 import { OPEN_FACT_ROWS_QUERY, retentionCohortQuery, clientesQuery } from './retention-queries';
 import { orNull } from '@/lib/cxc/optional';
@@ -28,22 +28,14 @@ const LATEST_SNAPSHOT_QUERY = `
   SELECT MAX(SnapshotDateKey) AS SnapshotDateKey FROM fact.Fact_AR_Snapshot
 `;
 
-// AR balances are valued at the SNAPSHOT date's rate (usdConversionJoin('a',
-// 'SnapshotDateKey')), not the original invoice's own DateKey — a deliberate
-// exception to this file's otherwise-universal per-row-historical-rate rule,
-// confirmed with the user: an outstanding balance is a present-day
-// obligation, so it's priced in USD as of today (the snapshot), not as of
-// the original sale. See
-// docs/superpowers/specs/2026-09-23-historical-usd-conversion-design.md and
-// the final-review fix-up that added this exception. Every other fact table
-// (Fact_Sales/Fact_Returns/Fact_Collections/Fact_Purchases) keeps the
-// invoice-date-rate behavior dualAmountExpr provides — do NOT change those.
+// AR balances are valued at each document's OWN invoice-date rate (arInvoiceRateJoin), as the ERP shows each
+// document in USD; never at the snapshot date's rate. NULL USD = "Sin datos".
 const AGING_BUCKETS_QUERY = `
   SELECT AgingBucket,
     SUM(a.OutstandingBalance) AS AmountBs,
     SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
   FROM fact.Fact_AR_Snapshot a
-  ${usdConversionJoin('a', 'SnapshotDateKey')}
+  ${arInvoiceRateJoin('a')}
   WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
   GROUP BY AgingBucket
 `;
@@ -67,7 +59,7 @@ function topDebtorsQuery(dimension: Dimension): string {
         WHERE fc2.IsVoided = 0 AND fc2.DueDateKey IS NOT NULL AND ${condition}
       ) AS AvgDaysToPay
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     ${spec.joinClause.replace(/\bf\b/g, 'a')}
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
     GROUP BY ${spec.groupByColumn}
@@ -90,7 +82,7 @@ function debtConcentrationQuery(dimension: Dimension): string {
       SUM(a.OutstandingBalance) AS AmountBs,
       SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     ${spec.joinClause.replace(/\bf\b/g, 'a')}
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
       AND ${spec.groupByColumn.split(',')[0].trim()} IN (
@@ -156,7 +148,7 @@ function agingTrendQuery(snapshotKeys: number[]): string {
       SUM(a.OutstandingBalance) AS AmountBs,
       SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     WHERE a.IsCreditNote = 0 AND a.SnapshotDateKey IN (${snapshotKeys.join(', ')})
     GROUP BY a.SnapshotDateKey, a.AgingBucket
     ORDER BY a.SnapshotDateKey
@@ -272,6 +264,7 @@ export async function GET(request: NextRequest) {
           saldo: Number(r.Saldo),
           subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
           vat: r.VatAmount === null ? null : Number(r.VatAmount),
+          isFact: Number(r.IsFact) === 1,
           isAgent: Number(r.IsAgent) === 1,
           retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
           invoiceDate: r.InvoiceDate ?? null,

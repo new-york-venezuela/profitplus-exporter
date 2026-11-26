@@ -1,22 +1,20 @@
-import { bucketKeyExpr, buildDateWhereClause, getDimensionSpec, type Dimension } from '@/app/api/dwh/lib/query-builder';
+import { arInvoiceRateJoin, bucketKeyExpr, buildDateWhereClause, getDimensionSpec, type Dimension } from '@/app/api/dwh/lib/query-builder';
 import type { BucketMode } from '@/app/(app)/analitica/lib/granularity';
 
-// USD rate of the INVOICE date (not the snapshot date): subtotal, IVA and retención are valued as the ERP shows
-// them per invoice, so a total matches the sum of its invoices. NULL = no rate that day ("Sin datos").
-const INVOICE_RATE_JOIN = `LEFT JOIN fact.Fact_ExchangeRate fx ON fx.DateKey = CONVERT(int, FORMAT(a.InvoiceDate, 'yyyyMMdd'))
-    AND fx.CurrencyKey = (SELECT CurrencyKey FROM dim.Dim_Currency WHERE RTRIM(CurrencyCode) = 'USD')`;
+const INVOICE_RATE_JOIN = arInvoiceRateJoin('a');
 
-// Open FACT documents of the latest snapshot with their subtotal / IVA / retención columns.
-// Credit notes and other document types are not part of the retención view.
+// Every non-credit-note document of the latest snapshot, so efectivo + retenciones equals the saldo total; IsFact
+// marks the invoices that carry a subtotal / IVA / retención split. Valued at each document's own invoice date.
 export const OPEN_FACT_ROWS_QUERY = `
   SELECT a.OutstandingBalance AS Saldo, a.Subtotal, a.VatAmount, a.RetentionReceived,
-    CAST(c.IsRetentionAgent AS int) AS IsAgent,
+    CASE WHEN RTRIM(dt.DocumentTypeCode) = 'FACT' THEN 1 ELSE 0 END AS IsFact,
+    CASE WHEN RTRIM(dt.DocumentTypeCode) = 'FACT' THEN CAST(c.IsRetentionAgent AS int) ELSE 0 END AS IsAgent,
     CONVERT(char(10), a.InvoiceDate, 23) AS InvoiceDate,
     NULLIF(fx.RateSell, 0) AS Rate
   FROM fact.Fact_AR_Snapshot a
   ${INVOICE_RATE_JOIN}
   JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey
-  JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+  LEFT JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey
   WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
 `;
 

@@ -11,6 +11,7 @@ export interface OpenInvoiceRow {
   isAgent: boolean;
   retentionReceived: number | null;
   invoiceDate: string | null; // YYYY-MM-DD
+  isFact: boolean; // false = another AR document (N/DB, anticipo...): counts in cash only, not as an invoice
   rate: number | null; // USD rate (Bs per USD) of the invoice date; amounts convert at their own invoice's rate
 }
 
@@ -29,7 +30,8 @@ export function buildRetentionOverview(
   cohort: CohortRow[],
   snapshotDate: string,
 ): CxcRetentionOverview {
-  const legacy = rows.some(r => r.subtotal === null);
+  const facts = rows.filter(r => r.isFact);
+  const legacy = facts.some(r => r.subtotal === null);
   const splits = rows.map(r => splitInvoice(r));
   const of = (f: (i: number) => number) => sumAmounts(rows.map((r, i) => ({ bs: f(i), rate: r.rate })));
 
@@ -49,10 +51,10 @@ export function buildRetentionOverview(
   const weighted = cohort.reduce((s, c) => s + (c.weightedDays ?? 0) * c.receivedAmount, 0);
 
   return {
-    openInvoices: rows.length,
+    openInvoices: facts.length,
     invoicesWithoutRetention: legacy ? null : splits.filter(s => s.missing).length,
-    subtotal: legacy ? null : of(i => rows[i].subtotal ?? 0),
-    vat: legacy ? null : of(i => rows[i].vat ?? 0),
+    subtotal: legacy ? null : of(i => (rows[i].isFact ? rows[i].subtotal ?? 0 : 0)),
+    vat: legacy ? null : of(i => (rows[i].isFact ? rows[i].vat ?? 0 : 0)),
     cashPending: legacy ? null : of(i => splits[i].cash),
     retentionPending: legacy ? null : of(i => splits[i].pending ?? 0),
     lateBuckets: buckets.map(b => ({ bucket: b.bucket, count: b.count, amount: legacy ? null : sumAmounts(b.items) })),

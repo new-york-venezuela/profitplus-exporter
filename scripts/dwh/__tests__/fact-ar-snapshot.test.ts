@@ -176,6 +176,25 @@ describe('Fact_AR_Snapshot', () => {
       expect(bad.recordset[0].bad).toBe(0);
     });
 
+    test('0048 backfills InvoiceDate on snapshots taken before it, and is idempotent', async () => {
+      await pool.request().query(`UPDATE fact.Fact_AR_Snapshot SET InvoiceDate = NULL WHERE SnapshotDateKey = 20260826`);
+      const script = await Bun.file(new URL('../../../migrations/dwh/0048_backfill_ar_snapshot_invoice_date.sql', import.meta.url)).text();
+      for (const batch of script.split(/^GO\s*$/m).filter(b => b.trim())) await pool.request().batch(batch);
+      const erp = await erpPool.request().query(`
+        SELECT RTRIM(nro_doc) AS n, CONVERT(char(10), fec_emis, 23) AS d FROM saDocumentoVenta WHERE RTRIM(co_tipo_doc) = 'FACT'
+      `);
+      const byNumber = new Map<string, string>(erp.recordset.map(r => [r.n, r.d]));
+      const rows = await pool.request().query(`
+        SELECT RTRIM(a.InvoiceNumber) AS n, CONVERT(char(10), a.InvoiceDate, 23) AS d
+        FROM fact.Fact_AR_Snapshot a JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey
+        WHERE a.SnapshotDateKey = 20260826 AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+      `);
+      expect(rows.recordset.length).toBeGreaterThan(0);
+      for (const r of rows.recordset) expect(r.d).toBe(byNumber.get(r.n)!);
+      const left = await pool.request().query(`SELECT COUNT(*) AS n FROM fact.Fact_AR_Snapshot WHERE SnapshotDateKey = 20260826 AND InvoiceDate IS NULL`);
+      expect(left.recordset[0].n).toBe(0);
+    });
+
     test('RetentionReceived follows the live ERP cobros even when Fact_Collections is stale', async () => {
       const pick = await pool.request().query(`
         SELECT TOP 1 RTRIM(a.InvoiceNumber) AS n

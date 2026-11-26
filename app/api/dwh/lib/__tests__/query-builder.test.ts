@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 import {
-  getDimensionSpec, isDimension, isDimensionForFact, isClienteDimension, buildDateWhereClause, jsonWithCache, usdConversionJoin, dualAmountExpr,
+  getDimensionSpec, isDimension, isDimensionForFact, isClienteDimension, buildDateWhereClause, jsonWithCache, usdConversionJoin, arInvoiceRateJoin, dualAmountExpr,
   bucketKeyExpr, buildPrevThirtyDayWhereClause, parseReturnsBasis, returnsDateColumn, buildReturnsDateWhereClause, returnsUsdConversionJoin,
   returnsAmountSubqueries, legacyUsdConversionJoin, legacyReturnsUsdConversionJoin,
 } from '../query-builder';
@@ -226,6 +226,21 @@ describe('usdConversionJoin', () => {
     expect(sql).toContain('frfx.CurrencyKey =');
     expect(sql).not.toContain(' fx.'); // no leftover bare "fx." reference anywhere
     expect(sql).not.toContain('Fact_ExchangeRate fx'); // and the join itself isn't aliased "fx" either
+  });
+});
+
+describe('arInvoiceRateJoin', () => {
+  test('values an AR snapshot row at the rate of its own invoice date, never the snapshot date', () => {
+    const sql = arInvoiceRateJoin('a');
+    expect(sql).toContain('LEFT JOIN fact.Fact_ExchangeRate fx');
+    expect(sql).toContain("fx.DateKey = CONVERT(int, FORMAT(a.InvoiceDate, 'yyyyMMdd'))");
+    expect(sql).toContain("CurrencyCode) = 'USD'");
+    expect(sql).not.toContain('SnapshotDateKey');
+  });
+  test('accepts a join alias', () => {
+    const sql = arInvoiceRateJoin('a2', 'rx');
+    expect(sql).toContain('LEFT JOIN fact.Fact_ExchangeRate rx');
+    expect(sql).toContain('rx.DateKey = CONVERT(int, FORMAT(a2.InvoiceDate');
   });
 });
 

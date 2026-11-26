@@ -128,7 +128,8 @@ La cobranza y el saldo por cobrar incluyen IVA. Por eso la **Tasa cobr.** y el *
 - **Facturas sin retención**: facturas abiertas de contribuyentes especiales, con IVA, sin ninguna retención registrada.
 - **Atraso de la retención**: debe registrarse dentro del mes de la factura para declararse en ese mes; cada mes adicional es otra declaración de IVA de devaluación.
 - **DSO de retenciones**: días promedio, ponderado por monto, entre la factura y su última retención, por mes de factura. "A tiempo" es el porcentaje de facturas cuya retención llegó dentro del mes.
-- Los cortes anteriores a esta función no tienen estos montos y muestran "Sin datos", nunca cero.
+- **USD**: en CxC cada documento se convierte siempre a la tasa de su fecha de emisión (igual que en el ERP), no a la del día del corte. Efectivo esperado + Retenciones por recibir = Saldo total pendiente.
+- Los cortes anteriores a esta función no tienen subtotal, IVA ni retención y muestran "Sin datos", nunca cero.
 
 ## Finanzas
 
