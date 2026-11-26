@@ -91,4 +91,71 @@ describe('Fact_AR_Snapshot', () => {
     `);
     expect(bothDates.recordset.length).toBe(2);
   });
+  describe('subtotal / IVA / retención columns', () => {
+    beforeAll(async () => {
+      await pool.request().execute('dwh.Load_Dim_SalesRep');
+      await pool.request().execute('dwh.Load_Fact_Collections');
+      await pool.request().input('SnapshotDate', sql.Date, new Date('2026-08-26')).execute('dwh.Snapshot_Fact_AR');
+    }, 120_000);
+
+    test('FACT rows of every customer: subtotal + IVA equals the ERP total_neto', async () => {
+      const erp = await erpPool.request().query(`
+        SELECT RTRIM(nro_doc) AS n, CAST(total_neto AS decimal(18,2)) AS total, CAST(monto_imp AS decimal(18,2)) AS vat
+        FROM saDocumentoVenta WHERE RTRIM(co_tipo_doc) = 'FACT'
+      `);
+      const byNumber = new Map<string, { total: number; vat: number }>(erp.recordset.map(r => [r.n, r]));
+      const rows = await pool.request().query(`
+        SELECT RTRIM(a.InvoiceNumber) AS n, a.Subtotal, a.VatAmount
+        FROM fact.Fact_AR_Snapshot a JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey
+        WHERE a.SnapshotDateKey = 20260826 AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+      `);
+      expect(rows.recordset.length).toBeGreaterThan(0);
+      for (const r of rows.recordset) {
+        expect(r.Subtotal).not.toBeNull();
+        expect(Math.abs(r.Subtotal + r.VatAmount - byNumber.get(r.n)!.total)).toBeLessThan(0.011);
+      }
+    });
+
+    test('agents get expected = 75% of IVA and received = Fact_Collections sum', async () => {
+      const bad = await pool.request().query(`
+        SELECT COUNT(*) AS bad
+        FROM fact.Fact_AR_Snapshot a
+        JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey
+        JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+        OUTER APPLY (
+          SELECT ISNULL(SUM(fc.RetentionIVAAmount), 0) AS s FROM fact.Fact_Collections fc
+          WHERE fc.IsVoided = 0 AND fc.InvoiceDocumentTypeKey = dt.DocumentTypeKey AND RTRIM(fc.InvoiceNumber) = RTRIM(a.InvoiceNumber)
+        ) x
+        WHERE a.SnapshotDateKey = 20260826 AND c.IsRetentionAgent = 1
+          AND (a.ExpectedRetention IS NULL OR a.RetentionReceived IS NULL
+               OR ABS(a.ExpectedRetention - ROUND(a.VatAmount * 0.75, 2)) > 0.011
+               OR ABS(a.RetentionReceived - x.s) > 0.011)
+      `);
+      expect(bad.recordset[0].bad).toBe(0);
+    });
+
+    test('non-agent FACT rows and every non-FACT row have NULL retención columns', async () => {
+      const bad = await pool.request().query(`
+        SELECT COUNT(*) AS bad
+        FROM fact.Fact_AR_Snapshot a
+        JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey
+        LEFT JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey
+        WHERE a.SnapshotDateKey = 20260826
+          AND (c.IsRetentionAgent = 0 OR RTRIM(ISNULL(dt.DocumentTypeCode, '')) <> 'FACT')
+          AND (a.ExpectedRetention IS NOT NULL OR a.RetentionReceived IS NOT NULL)
+      `);
+      expect(bad.recordset[0].bad).toBe(0);
+    });
+
+    test('non-FACT rows have NULL subtotal and IVA too', async () => {
+      const bad = await pool.request().query(`
+        SELECT COUNT(*) AS bad
+        FROM fact.Fact_AR_Snapshot a
+        LEFT JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey
+        WHERE a.SnapshotDateKey = 20260826 AND RTRIM(ISNULL(dt.DocumentTypeCode, '')) <> 'FACT'
+          AND (a.Subtotal IS NOT NULL OR a.VatAmount IS NOT NULL)
+      `);
+      expect(bad.recordset[0].bad).toBe(0);
+    });
+  });
 });
