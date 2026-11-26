@@ -9,9 +9,10 @@ import { money, moneyLabel, moneyTooltip } from '../lib/format';
 import { bucketLabels, bucketTitle, TREND_UNIT_LABEL } from '../lib/granularity';
 import type { Granularity } from '../lib/granularity';
 import { splitOverdue } from '../lib/cxc-trends';
+import { CxcClientesTable } from '../components/cxc/clientes-table';
 import { RetentionPanel } from '../components/cxc/retention-panel';
 import { amountOrNoData, plural } from '../lib/cxc-format';
-import type { AgingBucketRow, Currency, CxcResponse, DateRange, DebtConcentrationResponse } from '../types';
+import type { AgingBucketRow, Currency, CxcResponse, DateRange, DebtConcentrationResponse, CxcClientesResponse } from '../types';
 
 const BUCKET_ORDER = ['Current', '1-30', '31-60', '61-90', '>90'];
 const BUCKET_COLORS: Record<string, string> = {
@@ -81,6 +82,9 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
   const [debtConcentration, setDebtConcentration] = useState<DebtConcentrationResponse | null>(null);
   const [debtConcentrationLoading, setDebtConcentrationLoading] = useState<boolean>(true);
   const [debtConcentrationError, setDebtConcentrationError] = useState<string | null>(null);
+  const [clientes, setClientes] = useState<CxcClientesResponse | null>(null);
+  const [clientesLoading, setClientesLoading] = useState<boolean>(true);
+  const [clientesError, setClientesError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,6 +134,33 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
         if (!cancelled) setDebtConcentrationError('No se pudo conectar con el servidor');
       } finally {
         if (!cancelled) setDebtConcentrationLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [clienteDimension]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setClientesError(null);
+      setClientesLoading(true);
+      try {
+        const params = new URLSearchParams({ clienteDimension, section: 'clientes' });
+        const res = await fetch(`/api/dwh/cxc?${params.toString()}`);
+        if (cancelled) return;
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          setClientesError(body.error ?? 'Error desconocido');
+          return;
+        }
+        setClientes(await res.json());
+      } catch {
+        if (!cancelled) setClientesError('No se pudo conectar con el servidor');
+      } finally {
+        if (!cancelled) setClientesLoading(false);
       }
     }
     load();
@@ -413,6 +444,20 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
               ))}
             </BarChart>
           </ResponsiveContainer>
+        )}
+      </ChartCard>
+
+      {/* Customers: invoices and retenciones */}
+      <ChartCard
+        title="Clientes: facturas y retenciones"
+        subtitle="Facturas abiertas por cliente (según el selector Entidad / Tienda), cuáles no tienen retención y lo que se debe por categoría: subtotal, IVA y retención. Los clientes que no retienen muestran N/A."
+      >
+        {clientesLoading ? (
+          <div className="h-32 flex items-center justify-center text-sm text-gray-500">Cargando…</div>
+        ) : clientesError ? (
+          <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-4 py-3">{clientesError}</p>
+        ) : (
+          <CxcClientesTable rows={clientes?.rows ?? []} currency={currency} />
         )}
       </ChartCard>
     </div>
