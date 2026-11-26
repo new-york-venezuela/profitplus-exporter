@@ -9,6 +9,11 @@ IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('fact.Fact_
         RetentionReceived decimal(18,2) NULL;
 GO
 
+-- Document issue date (needed to measure how many monthly VAT declarations late a pending retención is).
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('fact.Fact_AR_Snapshot') AND name = 'InvoiceDate')
+    ALTER TABLE fact.Fact_AR_Snapshot ADD InvoiceDate date NULL;
+GO
+
 -- Redefinition of dwh.Snapshot_Fact_AR (previous definition: 0012).
 CREATE OR ALTER PROCEDURE dwh.Snapshot_Fact_AR
     @SnapshotDate date = NULL
@@ -41,7 +46,7 @@ BEGIN
     INSERT INTO fact.Fact_AR_Snapshot (
         SnapshotDateKey, CustomerKey, DocumentTypeKey, InvoiceNumber, CurrencyKey,
         OutstandingBalance, DocumentExchangeRate, DueDate, DaysPastDue, AgingBucket, IsCreditNote,
-        Subtotal, VatAmount, ExpectedRetention, RetentionReceived
+        Subtotal, VatAmount, ExpectedRetention, RetentionReceived, InvoiceDate
     )
     SELECT
         @SnapshotDateKey,
@@ -70,7 +75,8 @@ BEGIN
         CASE WHEN RTRIM(d.co_tipo_doc) = 'FACT' AND cust.IsRetentionAgent = 1
              THEN CAST(ROUND(d.monto_imp * 0.75, 2) AS decimal(18,2)) END,
         CASE WHEN RTRIM(d.co_tipo_doc) = 'FACT' AND cust.IsRetentionAgent = 1
-             THEN CAST(ISNULL(ret.Received, 0) AS decimal(18,2)) END
+             THEN CAST(ISNULL(ret.Received, 0) AS decimal(18,2)) END,
+        CAST(d.fec_emis AS date)
     FROM Ncake_a.dbo.saDocumentoVenta d
     INNER JOIN dim.Dim_Customer cust ON RTRIM(cust.CustomerCode) = RTRIM(d.co_cli) COLLATE SQL_Latin1_General_CP1_CI_AS AND cust.IsCurrent = 1
     LEFT JOIN dim.Dim_DocumentType dt ON RTRIM(dt.DocumentTypeCode) = RTRIM(d.co_tipo_doc) COLLATE SQL_Latin1_General_CP1_CI_AS

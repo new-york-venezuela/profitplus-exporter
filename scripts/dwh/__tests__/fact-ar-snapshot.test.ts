@@ -116,6 +116,20 @@ describe('Fact_AR_Snapshot', () => {
       }
     });
 
+    test('every row carries the document issue date (InvoiceDate) from the ERP', async () => {
+      const erp = await erpPool.request().query(`
+        SELECT RTRIM(nro_doc) AS n, CONVERT(char(10), fec_emis, 23) AS d FROM saDocumentoVenta WHERE RTRIM(co_tipo_doc) = 'FACT'
+      `);
+      const byNumber = new Map<string, string>(erp.recordset.map(r => [r.n, r.d]));
+      const rows = await pool.request().query(`
+        SELECT RTRIM(a.InvoiceNumber) AS n, CONVERT(char(10), a.InvoiceDate, 23) AS d
+        FROM fact.Fact_AR_Snapshot a JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey
+        WHERE a.SnapshotDateKey = 20260826 AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+      `);
+      expect(rows.recordset.length).toBeGreaterThan(0);
+      for (const r of rows.recordset) expect(r.d).toBe(byNumber.get(r.n)!);
+    });
+
     test('agents get expected = 75% of IVA and received = Fact_Collections sum', async () => {
       const bad = await pool.request().query(`
         SELECT COUNT(*) AS bad
