@@ -1,4 +1,4 @@
-import { buildDateWhereClause, usdConversionJoin } from '@/app/api/dwh/lib/query-builder';
+import { buildDateWhereClause, getDimensionSpec, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
 
 // Open FACT documents of the latest snapshot with their subtotal / IVA / retención columns.
 // Credit notes and other document types are not part of the retención view.
@@ -37,5 +37,22 @@ export function retentionCohortQuery(dateRange: string): string {
       ${buildDateWhereClause(dateRange, 'r', 'InvoiceDateKey')}
     GROUP BY LEFT(CAST(r.InvoiceDateKey AS varchar(8)), 4) + '-' + SUBSTRING(CAST(r.InvoiceDateKey AS varchar(8)), 5, 2)
     ORDER BY Month
+  `;
+}
+
+// Every open FACT of the latest snapshot with its customer and casa matriz (or store, per dimension), for the
+// per-customer CxC table. Both customer dimensions alias dim.Dim_Customer as `c`.
+export function clientesQuery(dimension: Dimension): string {
+  const spec = getDimensionSpec(dimension);
+  return `
+    SELECT ${spec.valueExpr} AS GroupKey, ${spec.labelExpr} AS GroupName, c.LegalEntityRIF AS Rif,
+      RTRIM(c.CustomerCode) AS CustomerCode, ISNULL(c.CustomerName, c.CustomerCode) AS CustomerName,
+      RTRIM(a.InvoiceNumber) AS InvoiceNumber, CONVERT(char(10), a.InvoiceDate, 23) AS InvoiceDate,
+      a.OutstandingBalance AS Saldo, a.Subtotal, a.VatAmount, a.RetentionReceived,
+      CAST(c.IsRetentionAgent AS int) AS IsAgent
+    FROM fact.Fact_AR_Snapshot a
+    ${spec.joinClause.replace(/\bf\b/g, 'a')}
+    JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+    WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
   `;
 }

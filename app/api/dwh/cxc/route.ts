@@ -3,11 +3,12 @@ import { requireDwhAccess } from '@/lib/dwh/access';
 import { getDwhPool } from '@/lib/db/dwh-mssql';
 import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
 import { parseTrendBucket } from '@/app/api/dwh/lib/trend-bucket';
-import { OPEN_FACT_ROWS_QUERY, SNAPSHOT_RATE_QUERY, retentionCohortQuery } from './retention-queries';
+import { OPEN_FACT_ROWS_QUERY, SNAPSHOT_RATE_QUERY, retentionCohortQuery, clientesQuery } from './retention-queries';
+import { buildClientRows, type ClientInvoiceSqlRow } from '@/lib/cxc/clientes-rows';
 import { buildRetentionOverview, type CohortRow, type OpenInvoiceRow } from '@/lib/cxc/retention-overview';
 import { pickLastSnapshotPerBucket, rankByOverdue } from '@/app/(app)/analitica/lib/cxc-trends';
 import type {
-  CxcResponse, AgingBucketRow, CxcDebtorRow, DsoTrendRow, AgingTrendRow, DebtConcentrationRow, DebtConcentrationResponse,
+  CxcResponse, AgingBucketRow, CxcDebtorRow, DsoTrendRow, AgingTrendRow, DebtConcentrationRow, DebtConcentrationResponse, CxcClientesResponse,
 } from '@/app/(app)/analitica/types';
 
 export const dynamic = 'force-dynamic';
@@ -161,6 +162,34 @@ function agingTrendQuery(snapshotKeys: number[]): string {
   `;
 }
 
+async function handleClientes(snapshotDateKey: number, clienteDimension: Dimension): Promise<NextResponse> {
+  const pool = await getDwhPool();
+  const [result, rateRow] = await Promise.all([
+    pool.request().input('snapshotDateKey', snapshotDateKey).query(clientesQuery(clienteDimension)),
+    pool.request().input('snapshotDateKey', snapshotDateKey).query(SNAPSHOT_RATE_QUERY),
+  ]);
+  const rows: ClientInvoiceSqlRow[] = result.recordset.map(r => ({
+    key: String(r.GroupKey),
+    name: String(r.GroupName),
+    rif: r.Rif === null || r.Rif === undefined ? null : String(r.Rif).trim() || null,
+    customerCode: String(r.CustomerCode),
+    customerName: String(r.CustomerName),
+    invoiceNumber: String(r.InvoiceNumber),
+    invoiceDate: r.InvoiceDate ?? null,
+    saldo: Number(r.Saldo),
+    subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
+    vat: r.VatAmount === null ? null : Number(r.VatAmount),
+    retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
+    isAgent: Number(r.IsAgent) === 1,
+  }));
+  const rate = rateRow.recordset[0]?.Rate;
+  const k = String(snapshotDateKey);
+  const response: CxcClientesResponse = {
+    rows: buildClientRows(rows, rate === null || rate === undefined ? null : Number(rate), `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`),
+  };
+  return jsonWithCache(response);
+}
+
 async function handleDebtConcentration(snapshotDateKey: number, clienteDimension: Dimension): Promise<NextResponse> {
   const pool = await getDwhPool();
   const result = await pool.request().input('snapshotDateKey', snapshotDateKey).query(debtConcentrationQuery(clienteDimension));
@@ -201,6 +230,10 @@ export async function GET(request: NextRequest) {
     const snapshotDateKey: number | null = latestSnapshot.recordset[0]?.SnapshotDateKey ?? null;
 
     const section = searchParams.get('section');
+    if (section === 'clientes') {
+      if (snapshotDateKey === null) return jsonWithCache({ rows: [] } satisfies CxcClientesResponse);
+      return await handleClientes(snapshotDateKey, clienteDimension);
+    }
     if (section === 'debtConcentration') {
       if (snapshotDateKey === null) {
         return jsonWithCache({ rows: [] } satisfies DebtConcentrationResponse);

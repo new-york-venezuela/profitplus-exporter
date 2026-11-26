@@ -293,6 +293,41 @@ export interface CxcRetentionOverview {
   dsoTrend: { month: string; days: number | null; pctInMonth: number | null; invoices: number }[];
 }
 
+// One open FACT of the latest snapshot, as listed under a customer row of the CxC table.
+export interface CxcInvoiceRow {
+  number: string;
+  customerName: string; // the store, when the row is a casa matriz
+  invoiceDate: string | null; // YYYY-MM-DD
+  saldo: DualAmount;
+  subtotal: DualAmount | null;
+  vat: DualAmount | null;
+  retentionPending: DualAmount | null; // null = N/A (not a retention agent) or no data
+  monthsLate: number | null;
+  missing: boolean; // agent invoice with IVA and no retención registered yet
+}
+
+// One casa matriz (or one store, per clienteDimension). Retención fields are null (N/A) when none of its
+// stores is a retention agent.
+export interface CxcClientRow {
+  key: string;
+  name: string;
+  rif: string | null;
+  stores: number;
+  agentStores: number;
+  openInvoices: number;
+  withoutRetention: number;
+  subtotal: DualAmount | null;
+  vat: DualAmount | null;
+  retentionPending: DualAmount | null;
+  cashPending: DualAmount | null;
+  worstMonthsLate: number | null;
+  invoices: CxcInvoiceRow[];
+}
+
+export interface CxcClientesResponse {
+  rows: CxcClientRow[];
+}
+
 export interface CxcResponse {
   agingBuckets: AgingBucketRow[];
   topDebtors: CxcDebtorRow[];
