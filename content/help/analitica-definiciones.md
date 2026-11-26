@@ -120,6 +120,16 @@ La cobranza y el saldo por cobrar incluyen IVA. Por eso la **Tasa cobr.** y el *
 
 **Concentración de deuda por cliente (Top 15).** Se escoge y se ordena por **saldo vencido** (de mayor a menor; a igual vencido, por saldo total), no por saldo total: así un cliente con mucha deuda pero sin vencimientos no desplaza a quienes hay que cobrar primero. En cada barra, lo rojo ya venció (más oscuro = más antiguo, empezando desde el eje) y lo gris aún no vence.
 
+## Retenciones de IVA (CXC y Cobranzas)
+
+- **Subtotal e IVA**: el saldo de una factura se separa en subtotal (base más exento) e IVA.
+- **Contribuyente especial**: retiene el 75% del IVA. Paga en efectivo el subtotal más el 25% del IVA y cubre el 75% restante con una **retención** (el comprobante que envía y que se registra en el ERP). Los demás clientes pagan todo en efectivo y muestran N/A en las columnas de retención.
+- **Efectivo esperado** = saldo menos la retención que aún debe llegar. **Retenciones por recibir** = 75% del IVA menos lo ya registrado.
+- **Facturas sin retención**: facturas abiertas de contribuyentes especiales, con IVA, sin ninguna retención registrada.
+- **Atraso de la retención**: debe registrarse dentro del mes de la factura para declararse en ese mes; cada mes adicional es otra declaración de IVA de devaluación.
+- **DSO de retenciones**: días promedio, ponderado por monto, entre la factura y su última retención, por mes de factura. "A tiempo" es el porcentaje de facturas cuya retención llegó dentro del mes.
+- Los cortes anteriores a esta función no tienen estos montos y muestran "Sin datos", nunca cero.
+
 ## Finanzas
 
 - **Ingresos operativos** son las ventas netas del período.

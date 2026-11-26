@@ -6,6 +6,7 @@ import {
 } from './migrate-dwh';
 
 const SNAPSHOT_LOAD = `
+EXEC dwh.Load_Fact_Invoice_Retention;
 EXEC dwh.Snapshot_Fact_AR;
 `;
 

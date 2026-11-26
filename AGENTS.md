@@ -86,6 +86,7 @@ lib/
   customer-mapping/plan.ts, diff-csv.ts — pure plan (segments, co_ven, co_seg, doc sellers, problems) and diff CSV + `assertConfirmedDb`, zones to create, route/frequency changes
   customer-mapping/erp.ts, apply.ts, runs-repo.ts — ERP gateway (pApi* writes), apply/rollback orchestration, SQLite run snapshots; route procs pApiInsertarZona / pApiActualizarRutaCliente / pApiRestaurarRutaCliente
   customer-mapping/dwh.ts  — restate loads (runs the full `INCREMENTAL_LOAD` batch from lib/dwh/incremental-load-sql.ts, same as `dwh:incremental-load` minus recipe-cost snapshots), seller and route/frequency verification against the DWH
+  cxc/                     — CxC retenciones: retentions.ts (pure rules: expected 75% of IVA, split, monthsLate, DSO), retention-overview.ts + clientes-rows.ts (pure assembly for /api/dwh/cxc), reconcile.ts; see "CxC retenciones"
   statements/              — AR statement PDF: types.ts, build-statement.ts (pure: sign mapping, USD rate, aging), repo.ts (ERP reads, read-only), render-pdf.ts (pdfkit), generate.ts, batch.ts (CLI loop), access.ts (hasStatementsAccess/requireStatementsAccess); see "Estados de cuenta"
   credit-terms/            — csv.ts (reader of data/credit-terms/2026-10.csv), plan.ts (pure), erp.ts (pApi* gateway), apply.ts (apply/rollback), report.ts; see "Credit terms"
   dwh/cutover.ts           — MIGRATION_CUTOVER_DATE (2026-03-28), customerKindInYear(): patrimonio / nuevo derived from Dim_Customer.RegisteredDate, never stored
@@ -121,6 +122,7 @@ scripts/export-statements.ts — bun run statements:export --out <folder>, one P
 app/api/pricing/           — pricing API (segments, customers, assignments, price-lists, lists/[coPrecio]/rates|export,
                               articles, promotions, health, alert-settings), gated per route (see Pricing below)
 
+migrations/dwh/0045-0047   — CxC retenciones: Dim_Customer.IsRetentionAgent (saCliente.contribu_e), fact.Fact_Invoice_Retention + dwh.Load_Fact_Invoice_Retention, Fact_AR_Snapshot gains Subtotal/VatAmount/ExpectedRetention/RetentionReceived/InvoiceDate
 migrations/dwh/0040        — drops the 0039 mapping table/view; Dim_Customer gains RegisteredDate, IsMigrationBatch, VisitFrequency,
                               VisitIntervalDays (computed 7/15/30), ErpSegmentCode; adds dim.Dim_Zone and dim.Dim_Segment (mirrors of saZona/saSegmento)
 migrations/mssql/0016      — customer mapping procs: pApiInsertarSegmento (insert segment), pApiActualizarSegmentoCliente (update customer segment),
@@ -520,6 +522,17 @@ fixes `cond_pag`/`plaz_pag` from `data/credit-terms/2026-10.csv` and the `fec_ve
 `pApi*` procs (0019), logs every change under a `run_id`, and is idempotent and reversible (`--rollback <runId>`). Allowed terms: 7, 15, 21, 35
 (`CO_COND_BY_DAYS` in `lib/credit-terms/types.ts`). Never hand-edit `fec_venc`; change the CSV and re-run. Spec:
 `docs/superpowers/specs/2026-10-22-customer-credit-terms-design.md`.
+
+## CxC retenciones (Analítica → CXC y Cobranzas)
+
+Splits each open FACT into subtotal, IVA and retención. Spec: `docs/superpowers/specs/2026-11-26-cxc-iva-retenciones-design.md`; plan: `docs/superpowers/plans/2026-11-26-cxc-iva-retenciones.md`.
+
+- A **retention agent** is `saCliente.contribu_e = 1` (`Dim_Customer.IsRetentionAgent`), NOT `contrib` (`IsSpecialTaxpayer`, any contribuyente): only agents withhold. Expected retención = `ROUND(IVA x 0.75, 2)` (`RETENTION_RATE`, mirrored in the 0046/0047 SQL); non-agents are `null` = "N/A", never 0. Subtotal = `total_neto - monto_imp`, IVA = `monto_imp`.
+- Retención **received** = `SUM(Fact_Collections.RetentionIVAAmount)` per FACT invoice, dated by the cobro `DateKey`. Registering it drops the invoice `saldo`, so an open balance still includes the retención pending: `cash pending = saldo - retention pending` (floored at 0, `splitInvoice`).
+- Deadline = end of the invoice's month (the monthly VAT declaration). `monthsLate = month(reference) - month(invoice)`; each month is one more declaration of devaluation. Buckets: en plazo / 1 / 2 / 3+. Retención DSO = amount-weighted days from invoice to its LAST retención, by invoice month (`Fact_Invoice_Retention`, a full idempotent MERGE on every load).
+- "Facturas sin retención" = open FACT of an agent with IVA > 0 and no retención registered (an all-exempt invoice is not counted).
+- `/api/dwh/cxc`: `retention` block (latest snapshot + cohorts) and `section=clientes` (one row per casa matriz or store with its open invoices). Snapshots taken before 0047 have NULL retención columns: the UI shows "Sin datos" and `invoicesWithoutRetention` is `null`, never 0. USD uses the snapshot date's rate; no rate = "Sin datos".
+- The weekday-by-vencimiento chart no longer exists. `bun run cxc:reconcile` (read-only) compares the latest snapshot with the live ERP; run it after `dwh:snapshot-load` (which now also runs `Load_Fact_Invoice_Retention`).
 
 ## Estados de cuenta (`/estados-de-cuenta`)
 
