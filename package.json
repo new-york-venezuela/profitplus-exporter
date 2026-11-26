@@ -43,6 +43,7 @@
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
     "dwh:incremental-load": "bun --run run scripts/dwh-incremental-load.ts",
+    "cxc:reconcile": "bun --bun run scripts/cxc-retention-reconcile.ts",
     "dwh:snapshot-load": "bun --run run scripts/dwh-snapshot-load.ts",
     "dwh:backfill": "bun --bun run scripts/dwh-backfill.ts",
     "dwh:recipe-cost-load": "bun --bun run scripts/dwh-recipe-cost-load.ts",

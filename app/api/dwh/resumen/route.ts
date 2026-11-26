@@ -3,10 +3,7 @@ import { requireDwhAccess } from '@/lib/dwh/access';
 import { getDwhPool } from '@/lib/db/dwh-mssql';
 import { DEFAULT_ROOT_SHARE_THRESHOLD, getFlaggedRootCodes } from '@/app/api/dwh/lib/consignment';
 import { parseTrendBucket, type TrendBucket } from '@/app/api/dwh/lib/trend-bucket';
-import {
-  buildDateWhereClause, buildPrevThirtyDayWhereClause, buildReturnsDateWhereClause, parseReturnsBasis, returnsDateColumn, getDimensionSpec, jsonWithCache,
-  usdConversionJoin, returnsUsdConversionJoin, returnsAmountSubqueries, dualAmountExpr, rangeEndDateKey, rangeStartDateKey, previousDayKey,
-} from '@/app/api/dwh/lib/query-builder';
+import { buildDateWhereClause, buildPrevThirtyDayWhereClause, buildReturnsDateWhereClause, parseReturnsBasis, returnsDateColumn, getDimensionSpec, jsonWithCache, usdConversionJoin, returnsUsdConversionJoin, returnsAmountSubqueries, dualAmountExpr, rangeEndDateKey, rangeStartDateKey, previousDayKey, arInvoiceRateJoin } from '@/app/api/dwh/lib/query-builder';
 import { dualFromRow, subtractDual, sumDual } from '@/app/(app)/analitica/lib/net-sales';
 import type {
   ResumenResponse,
@@ -140,22 +137,14 @@ const SNAPSHOT_BEFORE_QUERY = `
   WHERE SnapshotDateKey <= @openingEndKey
 `;
 
-// AR balances are valued at the SNAPSHOT date's rate (usdConversionJoin('a',
-// 'SnapshotDateKey')), not the original invoice's own DateKey — a deliberate
-// exception to this file's otherwise-universal per-row-historical-rate rule,
-// confirmed with the user: an outstanding balance is a present-day
-// obligation, so it's priced in USD as of today (the snapshot), not as of
-// the original sale. See
-// docs/superpowers/specs/2026-09-23-historical-usd-conversion-design.md and
-// the final-review fix-up that added this exception. Every other fact table
-// (Fact_Sales/Fact_Returns/Fact_Collections/Fact_Purchases) keeps the
-// invoice-date-rate behavior dualAmountExpr provides — do NOT change those.
+// AR balances are valued at each document's OWN invoice-date rate (arInvoiceRateJoin), as the ERP shows each
+// document in USD; never at the snapshot date's rate. NULL USD = "Sin datos".
 const AGING_BUCKETS_QUERY = `
   SELECT AgingBucket,
     SUM(a.OutstandingBalance) AS AmountBs,
     SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
   FROM fact.Fact_AR_Snapshot a
-  ${usdConversionJoin('a', 'SnapshotDateKey')}
+  ${arInvoiceRateJoin('a')}
   WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
   GROUP BY AgingBucket
 `;
@@ -170,7 +159,7 @@ function topDebtorsQuery(): string {
       SUM(a.OutstandingBalance) AS OutstandingBs,
       SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS OutstandingUsd
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     ${spec.joinClause.replace(/\bf\b/g, 'a')}
     WHERE a.SnapshotDateKey = @snapshotDateKey
     GROUP BY ${spec.groupByColumn}
@@ -179,13 +168,13 @@ function topDebtorsQuery(): string {
   `;
 }
 
-// Opening AR: same valuation as AGING_BUCKETS_QUERY (snapshot-date rate), credit notes excluded.
+// Opening AR: same valuation as AGING_BUCKETS_QUERY (invoice-date rate), credit notes excluded.
 const OPENING_BALANCE_QUERY = `
   SELECT
     SUM(a.OutstandingBalance) AS OpeningBs,
     SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS OpeningUsd
   FROM fact.Fact_AR_Snapshot a
-  ${usdConversionJoin('a', 'SnapshotDateKey')}
+  ${arInvoiceRateJoin('a')}
   WHERE a.SnapshotDateKey = @openingSnapshotKey AND a.IsCreditNote = 0
 `;
 

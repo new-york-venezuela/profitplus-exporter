@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireDwhAccess } from '@/lib/dwh/access';
 import { getDwhPool } from '@/lib/db/dwh-mssql';
-import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
+import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, type Dimension, arInvoiceRateJoin } from '@/app/api/dwh/lib/query-builder';
 import { parseTrendBucket } from '@/app/api/dwh/lib/trend-bucket';
+import { OPEN_FACT_ROWS_QUERY, retentionCohortQuery, clientesQuery } from './retention-queries';
+import { orNull } from '@/lib/cxc/optional';
+import { buildClientRows, type ClientInvoiceSqlRow } from '@/lib/cxc/clientes-rows';
+import { buildRetentionOverview, type CohortRow, type OpenInvoiceRow } from '@/lib/cxc/retention-overview';
 import { pickLastSnapshotPerBucket, rankByOverdue } from '@/app/(app)/analitica/lib/cxc-trends';
 import type {
-  CxcResponse, AgingBucketRow, CxcDebtorRow, WeekdayVencimientoRow, DsoTrendRow, AgingTrendRow, DebtConcentrationRow, DebtConcentrationResponse,
+  CxcResponse, AgingBucketRow, CxcDebtorRow, DsoTrendRow, AgingTrendRow, DebtConcentrationRow, DebtConcentrationResponse, CxcClientesResponse,
 } from '@/app/(app)/analitica/types';
 
 export const dynamic = 'force-dynamic';
@@ -24,22 +28,14 @@ const LATEST_SNAPSHOT_QUERY = `
   SELECT MAX(SnapshotDateKey) AS SnapshotDateKey FROM fact.Fact_AR_Snapshot
 `;
 
-// AR balances are valued at the SNAPSHOT date's rate (usdConversionJoin('a',
-// 'SnapshotDateKey')), not the original invoice's own DateKey — a deliberate
-// exception to this file's otherwise-universal per-row-historical-rate rule,
-// confirmed with the user: an outstanding balance is a present-day
-// obligation, so it's priced in USD as of today (the snapshot), not as of
-// the original sale. See
-// docs/superpowers/specs/2026-09-23-historical-usd-conversion-design.md and
-// the final-review fix-up that added this exception. Every other fact table
-// (Fact_Sales/Fact_Returns/Fact_Collections/Fact_Purchases) keeps the
-// invoice-date-rate behavior dualAmountExpr provides — do NOT change those.
+// AR balances are valued at each document's OWN invoice-date rate (arInvoiceRateJoin), as the ERP shows each
+// document in USD; never at the snapshot date's rate. NULL USD = "Sin datos".
 const AGING_BUCKETS_QUERY = `
   SELECT AgingBucket,
     SUM(a.OutstandingBalance) AS AmountBs,
     SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
   FROM fact.Fact_AR_Snapshot a
-  ${usdConversionJoin('a', 'SnapshotDateKey')}
+  ${arInvoiceRateJoin('a')}
   WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
   GROUP BY AgingBucket
 `;
@@ -63,7 +59,7 @@ function topDebtorsQuery(dimension: Dimension): string {
         WHERE fc2.IsVoided = 0 AND fc2.DueDateKey IS NOT NULL AND ${condition}
       ) AS AvgDaysToPay
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     ${spec.joinClause.replace(/\bf\b/g, 'a')}
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
     GROUP BY ${spec.groupByColumn}
@@ -86,7 +82,7 @@ function debtConcentrationQuery(dimension: Dimension): string {
       SUM(a.OutstandingBalance) AS AmountBs,
       SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     ${spec.joinClause.replace(/\bf\b/g, 'a')}
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
       AND ${spec.groupByColumn.split(',')[0].trim()} IN (
@@ -102,39 +98,6 @@ function debtConcentrationQuery(dimension: Dimension): string {
     ORDER BY ${spec.groupByColumn.split(',')[0].trim()}
   `;
 }
-
-// Part 3b: for each Fact_Collections row with a resolvable DueDateKey
-// (0027_fact_collections_due_date.sql), bucket its AmountCollected into one
-// of 3 vencimiento-status series based on comparing DateKey (payment date)
-// to DueDateKey (invoice due date), then group by the payment date's
-// weekday. dd (joined on fc.DateKey) supplies DayOfWeek/DayName; a second
-// unaliased comparison against fc.DueDateKey needs no extra join since
-// DateKey/DueDateKey are both plain int columns on Fact_Collections itself.
-const WEEKDAY_VENCIMIENTO_QUERY = `
-  SELECT
-    dd.DayOfWeek,
-    dd.DayName,
-    SUM(CASE WHEN fc.DateKey = fc.DueDateKey THEN fc.AmountCollected ELSE 0 END) AS VenceHoyBs,
-    CASE WHEN COUNT(CASE WHEN fc.DateKey = fc.DueDateKey THEN fc.AmountCollected END) = 0 THEN 0
-         ELSE SUM(CASE WHEN fc.DateKey = fc.DueDateKey THEN fc.AmountCollected / NULLIF(fx.RateSell, 0) END) END AS VenceHoyUsd,
-    SUM(CASE WHEN fc.DateKey > fc.DueDateKey THEN fc.AmountCollected ELSE 0 END) AS VencidaBs,
-    CASE WHEN COUNT(CASE WHEN fc.DateKey > fc.DueDateKey THEN fc.AmountCollected END) = 0 THEN 0
-         ELSE SUM(CASE WHEN fc.DateKey > fc.DueDateKey THEN fc.AmountCollected / NULLIF(fx.RateSell, 0) END) END AS VencidaUsd,
-    SUM(CASE WHEN fc.DateKey < fc.DueDateKey THEN fc.AmountCollected ELSE 0 END) AS NoVencidaBs,
-    CASE WHEN COUNT(CASE WHEN fc.DateKey < fc.DueDateKey THEN fc.AmountCollected END) = 0 THEN 0
-         ELSE SUM(CASE WHEN fc.DateKey < fc.DueDateKey THEN fc.AmountCollected / NULLIF(fx.RateSell, 0) END) END AS NoVencidaUsd
-  FROM fact.Fact_Collections fc
-  ${usdConversionJoin('fc')}
-  JOIN dim.Dim_Date dd ON dd.DateKey = fc.DateKey
-  WHERE fc.IsVoided = 0 AND fc.DueDateKey IS NOT NULL
-  GROUP BY dd.DayOfWeek, dd.DayName
-  ORDER BY dd.DayOfWeek
-`;
-
-const WEEKDAY_ES_LABELS: Record<string, string> = {
-  Sunday: 'Dom', Monday: 'Lun', Tuesday: 'Mar', Wednesday: 'Mié',
-  Thursday: 'Jue', Friday: 'Vie', Saturday: 'Sáb',
-};
 
 // Part 3c: DSO = (AR balance at the snapshot / net sales in the trailing 90
 // days) x 90, one point per day/week/month bucket (see snapshotDatesQuery and
@@ -185,11 +148,36 @@ function agingTrendQuery(snapshotKeys: number[]): string {
       SUM(a.OutstandingBalance) AS AmountBs,
       SUM(a.OutstandingBalance / NULLIF(fx.RateSell, 0)) AS AmountUsd
     FROM fact.Fact_AR_Snapshot a
-    ${usdConversionJoin('a', 'SnapshotDateKey')}
+    ${arInvoiceRateJoin('a')}
     WHERE a.IsCreditNote = 0 AND a.SnapshotDateKey IN (${snapshotKeys.join(', ')})
     GROUP BY a.SnapshotDateKey, a.AgingBucket
     ORDER BY a.SnapshotDateKey
   `;
+}
+
+async function handleClientes(snapshotDateKey: number, clienteDimension: Dimension): Promise<NextResponse> {
+  const pool = await getDwhPool();
+  const result = await pool.request().input('snapshotDateKey', snapshotDateKey).query(clientesQuery(clienteDimension));
+  const rows: ClientInvoiceSqlRow[] = result.recordset.map(r => ({
+    key: String(r.GroupKey),
+    name: String(r.GroupName),
+    rif: r.Rif === null || r.Rif === undefined ? null : String(r.Rif).trim() || null,
+    customerCode: String(r.CustomerCode),
+    customerName: String(r.CustomerName),
+    invoiceNumber: String(r.InvoiceNumber),
+    invoiceDate: r.InvoiceDate ?? null,
+    saldo: Number(r.Saldo),
+    subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
+    vat: r.VatAmount === null ? null : Number(r.VatAmount),
+    retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
+    isAgent: Number(r.IsAgent) === 1,
+    rate: r.Rate === null || r.Rate === undefined ? null : Number(r.Rate),
+  }));
+  const k = String(snapshotDateKey);
+  const response: CxcClientesResponse = {
+    rows: buildClientRows(rows, `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`),
+  };
+  return jsonWithCache(response);
 }
 
 async function handleDebtConcentration(snapshotDateKey: number, clienteDimension: Dimension): Promise<NextResponse> {
@@ -232,6 +220,10 @@ export async function GET(request: NextRequest) {
     const snapshotDateKey: number | null = latestSnapshot.recordset[0]?.SnapshotDateKey ?? null;
 
     const section = searchParams.get('section');
+    if (section === 'clientes') {
+      if (snapshotDateKey === null) return jsonWithCache({ rows: [] } satisfies CxcClientesResponse);
+      return await handleClientes(snapshotDateKey, clienteDimension);
+    }
     if (section === 'debtConcentration') {
       if (snapshotDateKey === null) {
         return jsonWithCache({ rows: [] } satisfies DebtConcentrationResponse);
@@ -244,16 +236,14 @@ export async function GET(request: NextRequest) {
       Name: string; OutstandingBs: number; OutstandingUsd: number | null; AvgDaysToPay: number | null;
       OverdueBs: number; OverdueUsd: number | null; CurrentBs: number; CurrentUsd: number | null;
     }[] = [];
-    let weekdayRows: { DayOfWeek: number; DayName: string; VenceHoyBs: number; VenceHoyUsd: number | null; VencidaBs: number; VencidaUsd: number | null; NoVencidaBs: number; NoVencidaUsd: number | null }[] = [];
 
-    // Weekday x vencimiento reads all of Fact_Collections' history and the
-    // snapshot-date list is range-scoped; neither depends on "latest", so they
+    // The snapshot-date list and the retención cohorts are range-scoped; neither depends on "latest", so they
     // run even if no snapshot has ever been taken.
-    const [weekdayResult, snapshotDatesResult] = await Promise.all([
-      pool.request().query(WEEKDAY_VENCIMIENTO_QUERY),
+    // The cohort read is optional: before migrations 0046/0047 it fails, and aging/DSO must keep working.
+    const [snapshotDatesResult, cohortResult] = await Promise.all([
       pool.request().query(snapshotDatesQuery(dateRange)),
+      orNull('retention cohorts', () => pool.request().query(retentionCohortQuery(dateRange, trendBucket.mode))),
     ]);
-    weekdayRows = weekdayResult.recordset;
     const snapshotDates = snapshotDatesResult.recordset.map(r => Number(r.SnapshotDateKey)).filter(Number.isInteger);
     const picks = pickLastSnapshotPerBucket(snapshotDates, trendBucket.mode);
 
@@ -264,6 +254,32 @@ export async function GET(request: NextRequest) {
       ]);
       agingBuckets = aging.recordset;
       topDebtors = debtors.recordset;
+    }
+
+    let retention: CxcResponse['retention'] = null;
+    if (snapshotDateKey !== null && cohortResult !== null) {
+      retention = await orNull('retention overview', async () => {
+        const openRows = await pool.request().input('snapshotDateKey', snapshotDateKey).query(OPEN_FACT_ROWS_QUERY);
+        const invoices: OpenInvoiceRow[] = openRows.recordset.map(r => ({
+          saldo: Number(r.Saldo),
+          subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
+          vat: r.VatAmount === null ? null : Number(r.VatAmount),
+          isFact: Number(r.IsFact) === 1,
+          isAgent: Number(r.IsAgent) === 1,
+          retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
+          invoiceDate: r.InvoiceDate ?? null,
+          rate: r.Rate === null || r.Rate === undefined ? null : Number(r.Rate),
+        }));
+        const cohort: CohortRow[] = cohortResult.recordset.map(r => ({
+          bucket: String(r.Bucket),
+          receivedInvoices: Number(r.ReceivedInvoices),
+          receivedAmount: Number(r.ReceivedAmount),
+          weightedDays: r.WeightedDays === null ? null : Number(r.WeightedDays),
+          inMonthCount: Number(r.InMonthCount),
+        }));
+        const k = String(snapshotDateKey);
+        return buildRetentionOverview(invoices, cohort, `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`);
+      });
     }
 
     // One aging query for all chosen snapshots, plus one DSO scalar query per
@@ -291,13 +307,6 @@ export async function GET(request: NextRequest) {
     const agingBucketsMapped: AgingBucketRow[] = agingBuckets.map(r => ({
       bucket: r.AgingBucket,
       amount: { bs: Number(r.AmountBs), usd: r.AmountUsd === null ? null : Number(r.AmountUsd) },
-    }));
-
-    const weekdayVencimiento: WeekdayVencimientoRow[] = weekdayRows.map(r => ({
-      weekday: WEEKDAY_ES_LABELS[r.DayName] ?? r.DayName,
-      venceHoy: { bs: Number(r.VenceHoyBs), usd: r.VenceHoyUsd === null ? null : Number(r.VenceHoyUsd) },
-      vencida: { bs: Number(r.VencidaBs), usd: r.VencidaUsd === null ? null : Number(r.VencidaUsd) },
-      noVencida: { bs: Number(r.NoVencidaBs), usd: r.NoVencidaUsd === null ? null : Number(r.NoVencidaUsd) },
     }));
 
     const agingBySnapshot = new Map<number, AgingBucketRow[]>();
@@ -334,7 +343,7 @@ export async function GET(request: NextRequest) {
       topDebtors: topDebtorsMapped,
       overdueShare,
       snapshotDateKey,
-      weekdayVencimiento,
+      retention,
       trendMode: trendBucket.mode,
       dsoTrend,
       agingTrend,

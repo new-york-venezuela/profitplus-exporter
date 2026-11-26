@@ -69,6 +69,16 @@ export function usdConversionJoin(factAlias: string, dateColumn: string = 'DateK
 }
 
 /**
+ * Fact_AR_Snapshot rows are ALWAYS valued at the rate of their own invoice date (Fact_AR_Snapshot.InvoiceDate,
+ * the document's fec_emis), exactly as the ERP shows each document in USD, never at the snapshot date's rate.
+ * A document with no InvoiceDate or no rate that day yields NULL = "Sin datos", never 0. Replaces the earlier
+ * snapshot-date exception (usdConversionJoin('a', 'SnapshotDateKey')) for every AR consumer.
+ */
+export function arInvoiceRateJoin(snapshotAlias: string, joinAlias: string = 'fx'): string {
+  return `LEFT JOIN fact.Fact_ExchangeRate ${joinAlias} ON ${joinAlias}.DateKey = CONVERT(int, FORMAT(${snapshotAlias}.InvoiceDate, 'yyyyMMdd')) AND ${joinAlias}.CurrencyKey = (SELECT CurrencyKey FROM dim.Dim_Currency WHERE RTRIM(CurrencyCode) = 'USD')`;
+}
+
+/**
  * Same contract as usdConversionJoin (same alias, same RateSell column, so
  * dualAmountExpr works unchanged), but for rows dated before the March 2026
  * ERP cutover — i.e. fact.Fact_Sales_Legacy / fact.Fact_Returns_Legacy.

@@ -1,6 +1,7 @@
 import type { BucketMode } from './lib/granularity';
 import type { GroupShareMatrix } from '@/lib/productos/group-share';
 import type { ParetoClass } from '@/lib/productos/pareto';
+import type { LateBucket } from '@/lib/cxc/retentions';
 export type Currency = 'bs' | 'usd';
 // '12m' | '30d' | `month:${YYYY-MM}` | `ytd:${YYYY}` | `custom:${YYYY-MM-DD}:${YYYY-MM-DD}` — a custom
 // range is encoded as a single string (not separate start/end props) so it
@@ -243,16 +244,6 @@ export interface DevolucionesResponse {
 }
 
 // CXC tab
-// Part 3b of docs/superpowers/specs/2026-09-15-analitica-ui-and-margin-design.md:
-// one row per weekday (Lun-Dom), 3 amounts per row for the 3
-// vencimiento-status series at time of payment.
-export interface WeekdayVencimientoRow {
-  weekday: string; // 'Lun' | 'Mar' | ... | 'Dom'
-  venceHoy: DualAmount; // DateKey == DueDateKey
-  vencida: DualAmount; // DateKey > DueDateKey
-  noVencida: DualAmount; // DateKey < DueDateKey
-}
-
 // Part 3c: monthly DSO, independent of the CxC tab's own snapshot-only date
 // handling — one point per month that has at least one Fact_AR_Snapshot run.
 export interface DsoTrendRow {
@@ -287,13 +278,65 @@ export interface CxcDebtorRow extends DebtorRow {
   current: DualAmount;
 }
 
+// Retención (IVA withholding) view of the latest AR snapshot plus retención timeliness history.
+// Spec: docs/superpowers/specs/2026-11-26-cxc-iva-retenciones-design.md. A null amount means the latest
+// snapshot predates the retención columns ("Sin datos"), never zero.
+export interface CxcRetentionOverview {
+  openInvoices: number;
+  invoicesWithoutRetention: number | null;
+  subtotal: DualAmount | null;
+  vat: DualAmount | null;
+  cashPending: DualAmount | null;
+  retentionPending: DualAmount | null;
+  lateBuckets: { bucket: LateBucket; count: number; amount: DualAmount | null }[];
+  dso: { days: number | null; pctInMonth: number | null; invoices: number };
+  // bucket keys follow CxcResponse.trendMode (the page's Día / Semana / Mes selector), by the day the retención was registered.
+  dsoTrend: { bucket: string; days: number | null; pctInMonth: number | null; invoices: number }[];
+}
+
+// One open FACT of the latest snapshot, as listed under a customer row of the CxC table.
+export interface CxcInvoiceRow {
+  number: string;
+  customerName: string; // the store, when the row is a casa matriz
+  invoiceDate: string | null; // YYYY-MM-DD
+  saldo: DualAmount;
+  subtotal: DualAmount | null;
+  vat: DualAmount | null;
+  retentionPending: DualAmount | null; // null = N/A (not a retention agent) or no data
+  monthsLate: number | null;
+  missing: boolean; // agent invoice with IVA and no retención registered yet
+}
+
+// One casa matriz (or one store, per clienteDimension). Retención fields are null (N/A) when none of its
+// stores is a retention agent.
+export interface CxcClientRow {
+  key: string;
+  name: string;
+  rif: string | null;
+  stores: number;
+  agentStores: number;
+  openInvoices: number;
+  withoutRetention: number;
+  subtotal: DualAmount | null;
+  vat: DualAmount | null;
+  retentionPending: DualAmount | null;
+  cashPending: DualAmount | null;
+  worstMonthsLate: number | null;
+  invoices: CxcInvoiceRow[];
+}
+
+export interface CxcClientesResponse {
+  rows: CxcClientRow[];
+}
+
 export interface CxcResponse {
   agingBuckets: AgingBucketRow[];
   topDebtors: CxcDebtorRow[];
   trendMode: BucketMode; // grain of dsoTrend / agingTrend
   overdueShare: number | null;
   snapshotDateKey: number | null;
-  weekdayVencimiento: WeekdayVencimientoRow[];
+  // null when there is no snapshot yet.
+  retention: CxcRetentionOverview | null;
   dsoTrend: DsoTrendRow[];
   agingTrend: AgingTrendRow[];
 }

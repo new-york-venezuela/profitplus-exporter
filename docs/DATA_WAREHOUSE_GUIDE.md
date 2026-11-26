@@ -105,7 +105,7 @@ EXEC dwh.Snapshot_Fact_AR;
 EXEC dwh.Snapshot_Fact_AR;
 ```
 
-Captures point-in-time `saDocumentoVenta` balance state for that day.
+Captures point-in-time `saDocumentoVenta` balance state for that day. Since migration 0047 each FACT row also carries `Subtotal`, `VatAmount`, `InvoiceDate` and, for retention agents (`Dim_Customer.IsRetentionAgent`), `ExpectedRetention`/`RetentionReceived`; older snapshots keep NULL there. `fact.Fact_Invoice_Retention` (0046, loaded by `dwh.Load_Fact_Invoice_Retention`) holds one row per FACT of a retention agent for retención timeliness.
 
 Note: SQL Agent jobs for scheduling these automatically were removed (see git history, "Remove
 job agents") — trigger `bun run dwh:incremental-load` / `bun run dwh:snapshot-load` externally

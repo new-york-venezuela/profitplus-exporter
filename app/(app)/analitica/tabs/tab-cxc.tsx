@@ -9,7 +9,10 @@ import { money, moneyLabel, moneyTooltip } from '../lib/format';
 import { bucketLabels, bucketTitle, TREND_UNIT_LABEL } from '../lib/granularity';
 import type { Granularity } from '../lib/granularity';
 import { splitOverdue } from '../lib/cxc-trends';
-import type { AgingBucketRow, Currency, CxcResponse, DateRange, DebtConcentrationResponse } from '../types';
+import { CxcClientesTable } from '../components/cxc/clientes-table';
+import { RetentionPanel } from '../components/cxc/retention-panel';
+import { amountOrNoData, plural } from '../lib/cxc-format';
+import type { AgingBucketRow, Currency, CxcResponse, DateRange, DebtConcentrationResponse, CxcClientesResponse } from '../types';
 
 const BUCKET_ORDER = ['Current', '1-30', '31-60', '61-90', '>90'];
 const BUCKET_COLORS: Record<string, string> = {
@@ -42,11 +45,12 @@ function formatSnapshotDate(key: number | null): string {
   return `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}`;
 }
 
-function KpiCard({ label, value, tone }: { label: string; value: string; tone?: 'default' | 'warn' }) {
+function KpiCard({ label, value, tone, title, subtitle }: { label: string; value: string; tone?: 'default' | 'warn'; title?: string; subtitle?: string }) {
   return (
-    <div className="bg-white border border-gray-300 rounded-lg shadow-sm p-4">
+    <div className="bg-white border border-gray-300 rounded-lg shadow-sm p-4" title={title}>
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{label}</p>
       <p className={`text-2xl font-bold ${tone === 'warn' ? 'text-orange-600' : 'text-gray-900'}`}>{value}</p>
+      {subtitle && <p className="text-xs mt-1 text-gray-500">{subtitle}</p>}
     </div>
   );
 }
@@ -78,6 +82,9 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
   const [debtConcentration, setDebtConcentration] = useState<DebtConcentrationResponse | null>(null);
   const [debtConcentrationLoading, setDebtConcentrationLoading] = useState<boolean>(true);
   const [debtConcentrationError, setDebtConcentrationError] = useState<string | null>(null);
+  const [clientes, setClientes] = useState<CxcClientesResponse | null>(null);
+  const [clientesLoading, setClientesLoading] = useState<boolean>(true);
+  const [clientesError, setClientesError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,6 +142,33 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
     };
   }, [clienteDimension]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setClientesError(null);
+      setClientesLoading(true);
+      try {
+        const params = new URLSearchParams({ clienteDimension, section: 'clientes' });
+        const res = await fetch(`/api/dwh/cxc?${params.toString()}`);
+        if (cancelled) return;
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          setClientesError(body.error ?? 'Error desconocido');
+          return;
+        }
+        setClientes(await res.json());
+      } catch {
+        if (!cancelled) setClientesError('No se pudo conectar con el servidor');
+      } finally {
+        if (!cancelled) setClientesLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [clienteDimension]);
+
   if (loading) {
     return <div className="p-6 text-sm text-gray-500">Cargando…</div>;
   }
@@ -155,6 +189,7 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
     );
   }
 
+  const retention = data.retention;
   const orderedBuckets = BUCKET_ORDER
     .map(bucket => data.agingBuckets.find(b => b.bucket === bucket))
     .filter((b): b is AgingBucketRow => b !== undefined);
@@ -189,12 +224,34 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
   return (
     <div className="p-6 max-w-7xl space-y-6">
       {/* KPI row */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <KpiCard label="Saldo total pendiente" value={moneyLabel({ bs: totalOutstandingBs, usd: totalOutstandingUsd }, currency)} />
+        <KpiCard
+          label="Efectivo esperado"
+          value={amountOrNoData(retention?.cashPending ?? null, currency)}
+          title="Saldo menos la retención de IVA que aún debe llegar como comprobante (subtotal + 25% del IVA en efectivo para contribuyentes especiales). En USD, cada factura a la tasa de su fecha de emisión."
+        />
+        <KpiCard
+          label="Retenciones por recibir"
+          value={amountOrNoData(retention?.retentionPending ?? null, currency)}
+          title="75% del IVA de las facturas abiertas de contribuyentes especiales, menos lo ya registrado. En USD, cada factura a la tasa de su fecha de emisión."
+        />
         <KpiCard
           label="% vencido"
           value={pct(data.overdueShare)}
           tone={data.overdueShare !== null && data.overdueShare > 0.3 ? 'warn' : 'default'}
+        />
+        <KpiCard label="Facturas impagas" value={retention ? String(retention.openInvoices) : 'Sin datos'} />
+        <KpiCard
+          label="Facturas sin retención"
+          value={retention?.invoicesWithoutRetention != null ? String(retention.invoicesWithoutRetention) : 'Sin datos'}
+          tone={retention?.invoicesWithoutRetention ? 'warn' : 'default'}
+          title="Facturas abiertas de contribuyentes especiales con IVA y sin ninguna retención registrada."
+        />
+        <KpiCard
+          label="DSO de retenciones"
+          value={retention?.dso.days != null ? `${retention.dso.days.toFixed(1)} días` : 'Sin datos'}
+          subtitle={retention ? `${plural(retention.dso.invoices, 'factura', 'facturas')} con retención` : undefined}
         />
         <KpiCard label="Corte del snapshot" value={formatSnapshotDate(data.snapshotDateKey)} />
       </div>
@@ -285,33 +342,7 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
         </div>
       </div>
 
-      {/* Weekday x vencimiento */}
-      <ChartCard
-        title="Cobros por día de semana y estado de vencimiento"
-        subtitle="Monto cobrado, agrupado por día de la semana del pago y si la factura ya había vencido en ese momento"
-      >
-        {data.weekdayVencimiento.length === 0 ? (
-          <EmptyState message="Sin cobros con fecha de vencimiento resolvible todavía." />
-        ) : (
-          <ResponsiveContainer width="100%" height={320}>
-            <BarChart data={data.weekdayVencimiento.map(w => ({
-              weekday: w.weekday,
-              noVencida: currency === 'usd' ? w.noVencida.usd : w.noVencida.bs,
-              venceHoy: currency === 'usd' ? w.venceHoy.usd : w.venceHoy.bs,
-              vencida: currency === 'usd' ? w.vencida.usd : w.vencida.bs,
-            }))}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis dataKey="weekday" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} tickFormatter={v => money({ bs: v, usd: v }, currency)} />
-              <Tooltip formatter={val => moneyTooltip(val, currency)} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="noVencida" name="Aún no vencía" stackId="v" fill="#16a34a" />
-              <Bar dataKey="venceHoy" name="Vencía ese día" stackId="v" fill="#eab308" />
-              <Bar dataKey="vencida" name="Ya estaba vencida" stackId="v" fill="#dc2626" />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </ChartCard>
+      <RetentionPanel data={retention} currency={currency} mode={data.trendMode} />
 
       {/* DSO trend */}
       <ChartCard
@@ -413,6 +444,20 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
               ))}
             </BarChart>
           </ResponsiveContainer>
+        )}
+      </ChartCard>
+
+      {/* Customers: invoices and retenciones */}
+      <ChartCard
+        title="Clientes: facturas y retenciones"
+        subtitle="Facturas abiertas por cliente (según el selector Entidad / Tienda), cuáles no tienen retención y lo que se debe por categoría: subtotal, IVA y retención. Los clientes que no retienen muestran N/A."
+      >
+        {clientesLoading ? (
+          <div className="h-32 flex items-center justify-center text-sm text-gray-500">Cargando…</div>
+        ) : clientesError ? (
+          <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-4 py-3">{clientesError}</p>
+        ) : (
+          <CxcClientesTable rows={clientes?.rows ?? []} currency={currency} />
         )}
       </ChartCard>
     </div>
