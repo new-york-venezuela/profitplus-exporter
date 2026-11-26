@@ -33,7 +33,7 @@ describe('CxcClientesTable', () => {
   test('shows open-invoice and missing-retención counts and the worst delay for an agent', () => {
     render(<CxcClientesTable rows={[agent]} currency="bs" />);
     expect(screen.getByText('Casa Agente')).toBeTruthy();
-    expect(screen.getByText('Bs. 24')).toBeTruthy();
+    expect(screen.getByText('Bs. 24,00')).toBeTruthy(); // two decimals
     expect(screen.getByText('2 meses')).toBeTruthy();
   });
 

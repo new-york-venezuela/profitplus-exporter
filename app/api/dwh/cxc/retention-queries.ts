@@ -1,31 +1,33 @@
-import { buildDateWhereClause, getDimensionSpec, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
+import { bucketKeyExpr, buildDateWhereClause, getDimensionSpec, type Dimension } from '@/app/api/dwh/lib/query-builder';
+import type { BucketMode } from '@/app/(app)/analitica/lib/granularity';
+
+// USD rate of the INVOICE date (not the snapshot date): subtotal, IVA and retención are valued as the ERP shows
+// them per invoice, so a total matches the sum of its invoices. NULL = no rate that day ("Sin datos").
+const INVOICE_RATE_JOIN = `LEFT JOIN fact.Fact_ExchangeRate fx ON fx.DateKey = CONVERT(int, FORMAT(a.InvoiceDate, 'yyyyMMdd'))
+    AND fx.CurrencyKey = (SELECT CurrencyKey FROM dim.Dim_Currency WHERE RTRIM(CurrencyCode) = 'USD')`;
 
 // Open FACT documents of the latest snapshot with their subtotal / IVA / retención columns.
 // Credit notes and other document types are not part of the retención view.
 export const OPEN_FACT_ROWS_QUERY = `
   SELECT a.OutstandingBalance AS Saldo, a.Subtotal, a.VatAmount, a.RetentionReceived,
     CAST(c.IsRetentionAgent AS int) AS IsAgent,
-    CONVERT(char(10), a.InvoiceDate, 23) AS InvoiceDate
+    CONVERT(char(10), a.InvoiceDate, 23) AS InvoiceDate,
+    NULLIF(fx.RateSell, 0) AS Rate
   FROM fact.Fact_AR_Snapshot a
+  ${INVOICE_RATE_JOIN}
   JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey
   JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
   WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
 `;
 
-// USD rate of the snapshot date (AR balances are priced as of the snapshot, see cxc/route.ts).
-export const SNAPSHOT_RATE_QUERY = `
-  SELECT TOP 1 fx.RateSell AS Rate
-  FROM fact.Fact_AR_Snapshot a
-  ${usdConversionJoin('a', 'SnapshotDateKey')}
-  WHERE a.SnapshotDateKey = @snapshotDateKey
-`;
-
-// Retención timeliness by invoice month: invoices whose retención has been registered, the amount-weighted
-// days from the invoice to its last retención, and how many landed by the month-end deadline.
-export function retentionCohortQuery(dateRange: string): string {
+// Retención timeliness by the day the retención was registered (its LAST registration), bucketed like the page's
+// Día / Semana / Mes selector: invoices whose retención arrived in the bucket, the amount-weighted days from the
+// invoice to that registration, and how many landed by the invoice's month-end deadline.
+export function retentionCohortQuery(dateRange: string, mode: BucketMode): string {
+  const key = bucketKeyExpr(mode, 'ldt');
   return `
     SELECT
-      LEFT(CAST(r.InvoiceDateKey AS varchar(8)), 4) + '-' + SUBSTRING(CAST(r.InvoiceDateKey AS varchar(8)), 5, 2) AS Month,
+      ${key} AS Bucket,
       COUNT(*) AS ReceivedInvoices,
       SUM(r.RetentionReceived) AS ReceivedAmount,
       SUM(r.RetentionReceived * DATEDIFF(day, idt.FullDate, ldt.FullDate)) / NULLIF(SUM(r.RetentionReceived), 0) AS WeightedDays,
@@ -34,9 +36,9 @@ export function retentionCohortQuery(dateRange: string): string {
     JOIN dim.Dim_Date idt ON idt.DateKey = r.InvoiceDateKey
     JOIN dim.Dim_Date ldt ON ldt.DateKey = r.LastRetentionDateKey
     WHERE r.RetentionReceived > 0 AND r.LastRetentionDateKey IS NOT NULL
-      ${buildDateWhereClause(dateRange, 'r', 'InvoiceDateKey')}
-    GROUP BY LEFT(CAST(r.InvoiceDateKey AS varchar(8)), 4) + '-' + SUBSTRING(CAST(r.InvoiceDateKey AS varchar(8)), 5, 2)
-    ORDER BY Month
+      ${buildDateWhereClause(dateRange, 'r', 'LastRetentionDateKey')}
+    GROUP BY ${key}
+    ORDER BY Bucket
   `;
 }
 
@@ -60,8 +62,9 @@ export function clientesQuery(dimension: Dimension): string {
       RTRIM(c.CustomerCode) AS CustomerCode, ISNULL(c.CustomerName, c.CustomerCode) AS CustomerName,
       RTRIM(a.InvoiceNumber) AS InvoiceNumber, CONVERT(char(10), a.InvoiceDate, 23) AS InvoiceDate,
       a.OutstandingBalance AS Saldo, a.Subtotal, a.VatAmount, a.RetentionReceived,
-      CAST(c.IsRetentionAgent AS int) AS IsAgent
+      CAST(c.IsRetentionAgent AS int) AS IsAgent, NULLIF(fx.RateSell, 0) AS Rate
     FROM fact.Fact_AR_Snapshot a
+    ${INVOICE_RATE_JOIN}
     ${join}
     JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0

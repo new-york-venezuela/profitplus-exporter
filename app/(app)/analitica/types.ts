@@ -290,7 +290,8 @@ export interface CxcRetentionOverview {
   retentionPending: DualAmount | null;
   lateBuckets: { bucket: LateBucket; count: number; amount: DualAmount | null }[];
   dso: { days: number | null; pctInMonth: number | null; invoices: number };
-  dsoTrend: { month: string; days: number | null; pctInMonth: number | null; invoices: number }[];
+  // bucket keys follow CxcResponse.trendMode (the page's Día / Semana / Mes selector), by the day the retención was registered.
+  dsoTrend: { bucket: string; days: number | null; pctInMonth: number | null; invoices: number }[];
 }
 
 // One open FACT of the latest snapshot, as listed under a customer row of the CxC table.

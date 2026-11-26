@@ -2,12 +2,12 @@ import { describe, test, expect } from 'bun:test';
 import { buildRetentionOverview, type OpenInvoiceRow, type CohortRow } from '../retention-overview';
 
 const SNAP = '2026-11-26';
-const agentMissing: OpenInvoiceRow = { saldo: 111.6, subtotal: 110, vat: 1.6, isAgent: true, retentionReceived: 0, invoiceDate: '2026-09-10' };
-const agentPaidRet: OpenInvoiceRow = { saldo: 110.4, subtotal: 109, vat: 1.6, isAgent: true, retentionReceived: 1.2, invoiceDate: '2026-11-02' };
-const nonAgent: OpenInvoiceRow = { saldo: 116, subtotal: 100, vat: 16, isAgent: false, retentionReceived: null, invoiceDate: '2026-11-05' };
+const agentMissing: OpenInvoiceRow = { saldo: 111.6, subtotal: 110, vat: 1.6, isAgent: true, retentionReceived: 0, invoiceDate: '2026-09-10', rate: 2 };
+const agentPaidRet: OpenInvoiceRow = { saldo: 110.4, subtotal: 109, vat: 1.6, isAgent: true, retentionReceived: 1.2, invoiceDate: '2026-11-02', rate: 2 };
+const nonAgent: OpenInvoiceRow = { saldo: 116, subtotal: 100, vat: 16, isAgent: false, retentionReceived: null, invoiceDate: '2026-11-05', rate: 2 };
 
 describe('buildRetentionOverview', () => {
-  const o = buildRetentionOverview([agentMissing, agentPaidRet, nonAgent], [], 2, SNAP);
+  const o = buildRetentionOverview([agentMissing, agentPaidRet, nonAgent], [], SNAP);
 
   test('counts open invoices and invoices without retención', () => {
     expect(o.openInvoices).toBe(3);
@@ -26,15 +26,15 @@ describe('buildRetentionOverview', () => {
     expect(m['en_plazo'].count).toBe(0);
   });
   test('USD is null (Sin datos) when there is no rate, but zero stays zero', () => {
-    const noRate = buildRetentionOverview([agentMissing], [], null, SNAP);
+    const noRate = buildRetentionOverview([{ ...agentMissing, rate: null }], [], SNAP);
     expect(noRate.retentionPending).toEqual({ bs: 1.2, usd: null });
-    const empty = buildRetentionOverview([], [], null, SNAP);
+    const empty = buildRetentionOverview([], [], SNAP);
     expect(empty.retentionPending).toEqual({ bs: 0, usd: 0 });
     expect(empty.openInvoices).toBe(0);
   });
   test('a snapshot that predates the retención columns gives null amounts, not zeros', () => {
-    const legacy: OpenInvoiceRow = { saldo: 100, subtotal: null, vat: null, isAgent: false, retentionReceived: null, invoiceDate: null };
-    const r = buildRetentionOverview([legacy], [], 2, SNAP);
+    const legacy: OpenInvoiceRow = { saldo: 100, subtotal: null, vat: null, isAgent: false, retentionReceived: null, invoiceDate: null, rate: 2 };
+    const r = buildRetentionOverview([legacy], [], SNAP);
     expect(r.openInvoices).toBe(1);
     expect(r.subtotal).toBeNull();
     expect(r.vat).toBeNull();
@@ -43,12 +43,12 @@ describe('buildRetentionOverview', () => {
     expect(r.invoicesWithoutRetention).toBeNull();
   });
   test('an agent invoice with IVA 0 is not counted as without retención', () => {
-    const exempt: OpenInvoiceRow = { saldo: 50, subtotal: 50, vat: 0, isAgent: true, retentionReceived: 0, invoiceDate: '2026-11-01' };
-    expect(buildRetentionOverview([exempt], [], 2, SNAP).invoicesWithoutRetention).toBe(0);
+    const exempt: OpenInvoiceRow = { saldo: 50, subtotal: 50, vat: 0, isAgent: true, retentionReceived: 0, invoiceDate: '2026-11-01', rate: 2 };
+    expect(buildRetentionOverview([exempt], [], SNAP).invoicesWithoutRetention).toBe(0);
   });
   test('agent invoices without an issue date are left out of the late buckets only', () => {
     const noDate = { ...agentMissing, invoiceDate: null };
-    const r = buildRetentionOverview([noDate], [], 2, SNAP);
+    const r = buildRetentionOverview([noDate], [], SNAP);
     expect(r.retentionPending!.bs).toBe(1.2);
     expect(r.lateBuckets.every(b => b.count === 0)).toBe(true);
   });
@@ -56,20 +56,37 @@ describe('buildRetentionOverview', () => {
 
 describe('retención DSO from the cohort rows', () => {
   const cohort: CohortRow[] = [
-    { month: '2026-09', receivedInvoices: 2, receivedAmount: 100, weightedDays: 10, inMonthCount: 2 },
-    { month: '2026-10', receivedInvoices: 2, receivedAmount: 300, weightedDays: 30, inMonthCount: 0 },
+    { bucket: '2026-09-10', receivedInvoices: 2, receivedAmount: 100, weightedDays: 10, inMonthCount: 2 },
+    { bucket: '2026-09-11', receivedInvoices: 2, receivedAmount: 300, weightedDays: 30, inMonthCount: 0 },
   ];
-  const o = buildRetentionOverview([], cohort, 2, SNAP);
+  const o = buildRetentionOverview([], cohort, SNAP);
   test('headline DSO is amount weighted and % in month counts invoices', () => {
     expect(o.dso).toEqual({ days: 25, pctInMonth: 0.5, invoices: 4 });
   });
   test('trend has one point per month', () => {
     expect(o.dsoTrend).toEqual([
-      { month: '2026-09', days: 10, pctInMonth: 1, invoices: 2 },
-      { month: '2026-10', days: 30, pctInMonth: 0, invoices: 2 },
+      { bucket: '2026-09-10', days: 10, pctInMonth: 1, invoices: 2 },
+      { bucket: '2026-09-11', days: 30, pctInMonth: 0, invoices: 2 },
     ]);
   });
   test('no cohort rows gives null DSO, never 0', () => {
-    expect(buildRetentionOverview([], [], 2, SNAP).dso).toEqual({ days: null, pctInMonth: null, invoices: 0 });
+    expect(buildRetentionOverview([], [], SNAP).dso).toEqual({ days: null, pctInMonth: null, invoices: 0 });
+  });
+});
+
+describe('USD at the invoice-date rate (regression: D007970)', () => {
+  test('subtotal, IVA and retención match the ERP dollar figures, not the snapshot-date conversion', () => {
+    const d007970: OpenInvoiceRow = {
+      saldo: 2587.61, subtotal: 118811.86, vat: 3450.14, isAgent: true, retentionReceived: 0, invoiceDate: '2026-04-01', rate: 473.92,
+    };
+    const o = buildRetentionOverview([d007970], [], '2026-11-26');
+    expect(o.subtotal).toEqual({ bs: 118811.86, usd: 250.7 });
+    expect(o.vat).toEqual({ bs: 3450.14, usd: 7.28 });
+    expect(o.retentionPending).toEqual({ bs: 2587.61, usd: 5.46 });
+  });
+  test('invoices from different dates are each converted at their own rate', () => {
+    const a: OpenInvoiceRow = { saldo: 100, subtotal: 100, vat: 0, isAgent: false, retentionReceived: null, invoiceDate: '2026-01-01', rate: 10 };
+    const b: OpenInvoiceRow = { ...a, saldo: 300, subtotal: 300, rate: 30 };
+    expect(buildRetentionOverview([a, b], [], '2026-11-26').subtotal).toEqual({ bs: 400, usd: 20 });
   });
 });

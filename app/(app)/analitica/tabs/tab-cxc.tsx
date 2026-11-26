@@ -229,12 +229,12 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
         <KpiCard
           label="Efectivo esperado"
           value={amountOrNoData(retention?.cashPending ?? null, currency)}
-          title="Saldo menos la retención de IVA que aún debe llegar como comprobante (subtotal + 25% del IVA en efectivo para contribuyentes especiales)."
+          title="Saldo menos la retención de IVA que aún debe llegar como comprobante (subtotal + 25% del IVA en efectivo para contribuyentes especiales). En USD, cada factura a la tasa de su fecha de emisión."
         />
         <KpiCard
           label="Retenciones por recibir"
           value={amountOrNoData(retention?.retentionPending ?? null, currency)}
-          title="75% del IVA de las facturas abiertas de contribuyentes especiales, menos lo ya registrado."
+          title="75% del IVA de las facturas abiertas de contribuyentes especiales, menos lo ya registrado. En USD, cada factura a la tasa de su fecha de emisión."
         />
         <KpiCard
           label="% vencido"
@@ -342,7 +342,7 @@ export default function TabCxc({ dateRange, currency, granularity }: { dateRange
         </div>
       </div>
 
-      <RetentionPanel data={retention} currency={currency} />
+      <RetentionPanel data={retention} currency={currency} mode={data.trendMode} />
 
       {/* DSO trend */}
       <ChartCard

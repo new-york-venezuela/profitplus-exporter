@@ -1,6 +1,7 @@
 // Pure assembly of the CxC customer table (one row per casa matriz, or per store). No I/O.
 // Spec: docs/superpowers/specs/2026-11-26-cxc-iva-retenciones-design.md
 import type { CxcClientRow, CxcInvoiceRow } from '@/app/(app)/analitica/types';
+import { sumAmounts } from './money';
 import { monthsLate, splitInvoice } from './retentions';
 
 export interface ClientInvoiceSqlRow {
@@ -16,16 +17,10 @@ export interface ClientInvoiceSqlRow {
   vat: number | null;
   retentionReceived: number | null;
   isAgent: boolean;
+  rate: number | null; // USD rate of the invoice date; each amount converts at its own invoice's rate
 }
 
-type Dual = { bs: number; usd: number | null };
-
-function dual(bs: number, rate: number | null): Dual {
-  const rounded = Math.round(bs * 100) / 100;
-  return { bs: rounded, usd: rate === null ? (rounded === 0 ? 0 : null) : Math.round((rounded / rate) * 100) / 100 };
-}
-
-export function buildClientRows(rows: ClientInvoiceSqlRow[], rate: number | null, snapshotDate: string): CxcClientRow[] {
+export function buildClientRows(rows: ClientInvoiceSqlRow[], snapshotDate: string): CxcClientRow[] {
   const groups = new Map<string, ClientInvoiceSqlRow[]>();
   for (const r of rows) {
     const g = groups.get(r.key);
@@ -48,17 +43,17 @@ export function buildClientRows(rows: ClientInvoiceSqlRow[], rate: number | null
         number: r.invoiceNumber,
         customerName: r.customerName,
         invoiceDate: r.invoiceDate,
-        saldo: dual(r.saldo, rate),
-        subtotal: r.subtotal === null ? null : dual(r.subtotal, rate),
-        vat: r.vat === null ? null : dual(r.vat, rate),
-        retentionPending: pending === null || legacy ? null : dual(pending, rate),
+        saldo: sumAmounts([{ bs: r.saldo, rate: r.rate }]),
+        subtotal: r.subtotal === null ? null : sumAmounts([{ bs: r.subtotal, rate: r.rate }]),
+        vat: r.vat === null ? null : sumAmounts([{ bs: r.vat, rate: r.rate }]),
+        retentionPending: pending === null || legacy ? null : sumAmounts([{ bs: pending, rate: r.rate }]),
         monthsLate: late,
         missing: splits[i].missing,
       };
     }).sort((a, b) => (b.monthsLate ?? -1) - (a.monthsLate ?? -1) || String(a.invoiceDate).localeCompare(String(b.invoiceDate)));
 
     const lates = invoices.map(i => i.monthsLate).filter((m): m is number => m !== null);
-    const retentionPendingBs = splits.reduce((s, x) => s + (x.pending ?? 0), 0);
+    const of = (f: (i: number) => number) => sumAmounts(group.map((r, i) => ({ bs: f(i), rate: r.rate })));
     const row: CxcClientRow = {
       key: first.key,
       name: first.name,
@@ -67,10 +62,10 @@ export function buildClientRows(rows: ClientInvoiceSqlRow[], rate: number | null
       agentStores: agentCodes.size,
       openInvoices: group.length,
       withoutRetention: splits.filter(s => s.missing).length,
-      subtotal: legacy ? null : dual(group.reduce((s, r) => s + (r.subtotal ?? 0), 0), rate),
-      vat: legacy ? null : dual(group.reduce((s, r) => s + (r.vat ?? 0), 0), rate),
-      retentionPending: !hasAgent || legacy ? null : dual(retentionPendingBs, rate),
-      cashPending: legacy ? null : dual(splits.reduce((s, x) => s + x.cash, 0), rate),
+      subtotal: legacy ? null : of(i => group[i].subtotal ?? 0),
+      vat: legacy ? null : of(i => group[i].vat ?? 0),
+      retentionPending: !hasAgent || legacy ? null : of(i => splits[i].pending ?? 0),
+      cashPending: legacy ? null : of(i => splits[i].cash),
       worstMonthsLate: !hasAgent || legacy ? null : (lates.length ? Math.max(...lates) : 0),
       invoices,
     };

@@ -3,7 +3,7 @@ import { requireDwhAccess } from '@/lib/dwh/access';
 import { getDwhPool } from '@/lib/db/dwh-mssql';
 import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
 import { parseTrendBucket } from '@/app/api/dwh/lib/trend-bucket';
-import { OPEN_FACT_ROWS_QUERY, SNAPSHOT_RATE_QUERY, retentionCohortQuery, clientesQuery } from './retention-queries';
+import { OPEN_FACT_ROWS_QUERY, retentionCohortQuery, clientesQuery } from './retention-queries';
 import { orNull } from '@/lib/cxc/optional';
 import { buildClientRows, type ClientInvoiceSqlRow } from '@/lib/cxc/clientes-rows';
 import { buildRetentionOverview, type CohortRow, type OpenInvoiceRow } from '@/lib/cxc/retention-overview';
@@ -165,10 +165,7 @@ function agingTrendQuery(snapshotKeys: number[]): string {
 
 async function handleClientes(snapshotDateKey: number, clienteDimension: Dimension): Promise<NextResponse> {
   const pool = await getDwhPool();
-  const [result, rateRow] = await Promise.all([
-    pool.request().input('snapshotDateKey', snapshotDateKey).query(clientesQuery(clienteDimension)),
-    pool.request().input('snapshotDateKey', snapshotDateKey).query(SNAPSHOT_RATE_QUERY),
-  ]);
+  const result = await pool.request().input('snapshotDateKey', snapshotDateKey).query(clientesQuery(clienteDimension));
   const rows: ClientInvoiceSqlRow[] = result.recordset.map(r => ({
     key: String(r.GroupKey),
     name: String(r.GroupName),
@@ -182,11 +179,11 @@ async function handleClientes(snapshotDateKey: number, clienteDimension: Dimensi
     vat: r.VatAmount === null ? null : Number(r.VatAmount),
     retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
     isAgent: Number(r.IsAgent) === 1,
+    rate: r.Rate === null || r.Rate === undefined ? null : Number(r.Rate),
   }));
-  const rate = rateRow.recordset[0]?.Rate;
   const k = String(snapshotDateKey);
   const response: CxcClientesResponse = {
-    rows: buildClientRows(rows, rate === null || rate === undefined ? null : Number(rate), `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`),
+    rows: buildClientRows(rows, `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`),
   };
   return jsonWithCache(response);
 }
@@ -253,7 +250,7 @@ export async function GET(request: NextRequest) {
     // The cohort read is optional: before migrations 0046/0047 it fails, and aging/DSO must keep working.
     const [snapshotDatesResult, cohortResult] = await Promise.all([
       pool.request().query(snapshotDatesQuery(dateRange)),
-      orNull('retention cohorts', () => pool.request().query(retentionCohortQuery(dateRange))),
+      orNull('retention cohorts', () => pool.request().query(retentionCohortQuery(dateRange, trendBucket.mode))),
     ]);
     const snapshotDates = snapshotDatesResult.recordset.map(r => Number(r.SnapshotDateKey)).filter(Number.isInteger);
     const picks = pickLastSnapshotPerBucket(snapshotDates, trendBucket.mode);
@@ -270,10 +267,7 @@ export async function GET(request: NextRequest) {
     let retention: CxcResponse['retention'] = null;
     if (snapshotDateKey !== null && cohortResult !== null) {
       retention = await orNull('retention overview', async () => {
-        const [openRows, rateRow] = await Promise.all([
-          pool.request().input('snapshotDateKey', snapshotDateKey).query(OPEN_FACT_ROWS_QUERY),
-          pool.request().input('snapshotDateKey', snapshotDateKey).query(SNAPSHOT_RATE_QUERY),
-        ]);
+        const openRows = await pool.request().input('snapshotDateKey', snapshotDateKey).query(OPEN_FACT_ROWS_QUERY);
         const invoices: OpenInvoiceRow[] = openRows.recordset.map(r => ({
           saldo: Number(r.Saldo),
           subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
@@ -281,17 +275,17 @@ export async function GET(request: NextRequest) {
           isAgent: Number(r.IsAgent) === 1,
           retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
           invoiceDate: r.InvoiceDate ?? null,
+          rate: r.Rate === null || r.Rate === undefined ? null : Number(r.Rate),
         }));
         const cohort: CohortRow[] = cohortResult.recordset.map(r => ({
-          month: String(r.Month),
+          bucket: String(r.Bucket),
           receivedInvoices: Number(r.ReceivedInvoices),
           receivedAmount: Number(r.ReceivedAmount),
           weightedDays: r.WeightedDays === null ? null : Number(r.WeightedDays),
           inMonthCount: Number(r.InMonthCount),
         }));
-        const rate = rateRow.recordset[0]?.Rate;
         const k = String(snapshotDateKey);
-        return buildRetentionOverview(invoices, cohort, rate === null || rate === undefined ? null : Number(rate), `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`);
+        return buildRetentionOverview(invoices, cohort, `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`);
       });
     }
 
