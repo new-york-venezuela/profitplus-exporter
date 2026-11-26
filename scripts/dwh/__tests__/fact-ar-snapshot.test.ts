@@ -130,22 +130,26 @@ describe('Fact_AR_Snapshot', () => {
       for (const r of rows.recordset) expect(r.d).toBe(byNumber.get(r.n)!);
     });
 
-    test('agents get expected = 75% of IVA and received = Fact_Collections sum', async () => {
-      const bad = await pool.request().query(`
-        SELECT COUNT(*) AS bad
-        FROM fact.Fact_AR_Snapshot a
-        JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey
-        JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
-        OUTER APPLY (
-          SELECT ISNULL(SUM(fc.RetentionIVAAmount), 0) AS s FROM fact.Fact_Collections fc
-          WHERE fc.IsVoided = 0 AND fc.InvoiceDocumentTypeKey = dt.DocumentTypeKey AND RTRIM(fc.InvoiceNumber) = RTRIM(a.InvoiceNumber)
-        ) x
-        WHERE a.SnapshotDateKey = 20260826 AND c.IsRetentionAgent = 1
-          AND (a.ExpectedRetention IS NULL OR a.RetentionReceived IS NULL
-               OR ABS(a.ExpectedRetention - ROUND(a.VatAmount * 0.75, 2)) > 0.011
-               OR ABS(a.RetentionReceived - x.s) > 0.011)
+    test('agents get expected = 75% of IVA and received = the live ERP retención sum', async () => {
+      const erp = await erpPool.request().query(`
+        SELECT RTRIM(x.nro_doc) AS n, SUM(x.monto_retencion_iva) AS s
+        FROM saCobroDocReng x JOIN saCobro cb ON cb.cob_num = x.cob_num AND ISNULL(cb.anulado, 0) = 0
+        WHERE RTRIM(x.co_tipo_doc) = 'FACT' GROUP BY RTRIM(x.nro_doc)
       `);
-      expect(bad.recordset[0].bad).toBe(0);
+      const received = new Map<string, number>(erp.recordset.map(r => [r.n, r.s]));
+      const rows = await pool.request().query(`
+        SELECT RTRIM(a.InvoiceNumber) AS n, a.VatAmount, a.ExpectedRetention, a.RetentionReceived
+        FROM fact.Fact_AR_Snapshot a
+        JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey AND c.IsRetentionAgent = 1
+        JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
+        WHERE a.SnapshotDateKey = 20260826
+      `);
+      expect(rows.recordset.length).toBeGreaterThan(0);
+      for (const r of rows.recordset) {
+        expect(r.ExpectedRetention).not.toBeNull();
+        expect(Math.abs(r.ExpectedRetention - Math.round(r.VatAmount * 75) / 100)).toBeLessThan(0.011);
+        expect(Math.abs(r.RetentionReceived - (received.get(r.n) ?? 0))).toBeLessThan(0.011);
+      }
     });
 
     test('non-agent FACT rows and every non-FACT row have NULL retención columns', async () => {
@@ -170,6 +174,31 @@ describe('Fact_AR_Snapshot', () => {
           AND (a.Subtotal IS NOT NULL OR a.VatAmount IS NOT NULL)
       `);
       expect(bad.recordset[0].bad).toBe(0);
+    });
+
+    test('RetentionReceived follows the live ERP cobros even when Fact_Collections is stale', async () => {
+      const pick = await pool.request().query(`
+        SELECT TOP 1 RTRIM(a.InvoiceNumber) AS n
+        FROM fact.Fact_AR_Snapshot a
+        JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey AND c.IsRetentionAgent = 1
+        WHERE a.SnapshotDateKey = 20260826 AND a.RetentionReceived > 0
+      `);
+      const invoice: string = pick.recordset[0].n;
+      // Simulate a cobro posted in the ERP after the last incremental load.
+      await pool.request().input('n', sql.VarChar, invoice).query(`
+        UPDATE fact.Fact_Collections SET RetentionIVAAmount = 0 WHERE RTRIM(InvoiceNumber) = @n
+      `);
+      await pool.request().input('SnapshotDate', sql.Date, new Date('2026-08-27')).execute('dwh.Snapshot_Fact_AR');
+      const dwh = await pool.request().input('n', sql.VarChar, invoice).query(`
+        SELECT RetentionReceived FROM fact.Fact_AR_Snapshot WHERE SnapshotDateKey = 20260827 AND RTRIM(InvoiceNumber) = @n
+      `);
+      const erp = await erpPool.request().input('n', sql.VarChar, invoice).query(`
+        SELECT ISNULL(SUM(x.monto_retencion_iva), 0) AS s
+        FROM saCobroDocReng x JOIN saCobro cb ON cb.cob_num = x.cob_num AND ISNULL(cb.anulado, 0) = 0
+        WHERE RTRIM(x.co_tipo_doc) = 'FACT' AND RTRIM(x.nro_doc) = @n
+      `);
+      expect(erp.recordset[0].s).toBeGreaterThan(0);
+      expect(Math.abs(dwh.recordset[0].RetentionReceived - erp.recordset[0].s)).toBeLessThan(0.011);
     });
   });
 });

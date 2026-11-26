@@ -4,6 +4,7 @@ import { getDwhPool } from '@/lib/db/dwh-mssql';
 import { buildDateWhereClause, getDimensionSpec, isClienteDimension, jsonWithCache, usdConversionJoin, type Dimension } from '@/app/api/dwh/lib/query-builder';
 import { parseTrendBucket } from '@/app/api/dwh/lib/trend-bucket';
 import { OPEN_FACT_ROWS_QUERY, SNAPSHOT_RATE_QUERY, retentionCohortQuery, clientesQuery } from './retention-queries';
+import { orNull } from '@/lib/cxc/optional';
 import { buildClientRows, type ClientInvoiceSqlRow } from '@/lib/cxc/clientes-rows';
 import { buildRetentionOverview, type CohortRow, type OpenInvoiceRow } from '@/lib/cxc/retention-overview';
 import { pickLastSnapshotPerBucket, rankByOverdue } from '@/app/(app)/analitica/lib/cxc-trends';
@@ -249,9 +250,10 @@ export async function GET(request: NextRequest) {
 
     // The snapshot-date list and the retención cohorts are range-scoped; neither depends on "latest", so they
     // run even if no snapshot has ever been taken.
+    // The cohort read is optional: before migrations 0046/0047 it fails, and aging/DSO must keep working.
     const [snapshotDatesResult, cohortResult] = await Promise.all([
       pool.request().query(snapshotDatesQuery(dateRange)),
-      pool.request().query(retentionCohortQuery(dateRange)),
+      orNull('retention cohorts', () => pool.request().query(retentionCohortQuery(dateRange))),
     ]);
     const snapshotDates = snapshotDatesResult.recordset.map(r => Number(r.SnapshotDateKey)).filter(Number.isInteger);
     const picks = pickLastSnapshotPerBucket(snapshotDates, trendBucket.mode);
@@ -266,29 +268,31 @@ export async function GET(request: NextRequest) {
     }
 
     let retention: CxcResponse['retention'] = null;
-    if (snapshotDateKey !== null) {
-      const [openRows, rateRow] = await Promise.all([
-        pool.request().input('snapshotDateKey', snapshotDateKey).query(OPEN_FACT_ROWS_QUERY),
-        pool.request().input('snapshotDateKey', snapshotDateKey).query(SNAPSHOT_RATE_QUERY),
-      ]);
-      const invoices: OpenInvoiceRow[] = openRows.recordset.map(r => ({
-        saldo: Number(r.Saldo),
-        subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
-        vat: r.VatAmount === null ? null : Number(r.VatAmount),
-        isAgent: Number(r.IsAgent) === 1,
-        retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
-        invoiceDate: r.InvoiceDate ?? null,
-      }));
-      const cohort: CohortRow[] = cohortResult.recordset.map(r => ({
-        month: String(r.Month),
-        receivedInvoices: Number(r.ReceivedInvoices),
-        receivedAmount: Number(r.ReceivedAmount),
-        weightedDays: r.WeightedDays === null ? null : Number(r.WeightedDays),
-        inMonthCount: Number(r.InMonthCount),
-      }));
-      const rate = rateRow.recordset[0]?.Rate;
-      const s = String(snapshotDateKey);
-      retention = buildRetentionOverview(invoices, cohort, rate === null || rate === undefined ? null : Number(rate), `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`);
+    if (snapshotDateKey !== null && cohortResult !== null) {
+      retention = await orNull('retention overview', async () => {
+        const [openRows, rateRow] = await Promise.all([
+          pool.request().input('snapshotDateKey', snapshotDateKey).query(OPEN_FACT_ROWS_QUERY),
+          pool.request().input('snapshotDateKey', snapshotDateKey).query(SNAPSHOT_RATE_QUERY),
+        ]);
+        const invoices: OpenInvoiceRow[] = openRows.recordset.map(r => ({
+          saldo: Number(r.Saldo),
+          subtotal: r.Subtotal === null ? null : Number(r.Subtotal),
+          vat: r.VatAmount === null ? null : Number(r.VatAmount),
+          isAgent: Number(r.IsAgent) === 1,
+          retentionReceived: r.RetentionReceived === null ? null : Number(r.RetentionReceived),
+          invoiceDate: r.InvoiceDate ?? null,
+        }));
+        const cohort: CohortRow[] = cohortResult.recordset.map(r => ({
+          month: String(r.Month),
+          receivedInvoices: Number(r.ReceivedInvoices),
+          receivedAmount: Number(r.ReceivedAmount),
+          weightedDays: r.WeightedDays === null ? null : Number(r.WeightedDays),
+          inMonthCount: Number(r.InMonthCount),
+        }));
+        const rate = rateRow.recordset[0]?.Rate;
+        const k = String(snapshotDateKey);
+        return buildRetentionOverview(invoices, cohort, rate === null || rate === undefined ? null : Number(rate), `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`);
+      });
     }
 
     // One aging query for all chosen snapshots, plus one DSO scalar query per

@@ -69,7 +69,7 @@ BEGIN
         CASE WHEN RTRIM(d.co_tipo_doc) IN ('N/CR', 'NCR') THEN 1 ELSE 0 END,
         -- Subtotal / IVA: FACT rows of every customer. Retención columns: FACT rows of retention agents only
         -- (NULL = not applicable, never 0). 0.75 mirrors RETENTION_RATE in lib/cxc/retentions.ts and
-        -- 0046; read from Fact_Collections directly so the snapshot does not depend on load order.
+        -- 0046; received retención is read live from saCobroDocReng so it is consistent with d.saldo.
         CASE WHEN RTRIM(d.co_tipo_doc) = 'FACT' THEN CAST(d.total_neto - d.monto_imp AS decimal(18,2)) END,
         CASE WHEN RTRIM(d.co_tipo_doc) = 'FACT' THEN CAST(d.monto_imp AS decimal(18,2)) END,
         CASE WHEN RTRIM(d.co_tipo_doc) = 'FACT' AND cust.IsRetentionAgent = 1
@@ -81,10 +81,12 @@ BEGIN
     INNER JOIN dim.Dim_Customer cust ON RTRIM(cust.CustomerCode) = RTRIM(d.co_cli) COLLATE SQL_Latin1_General_CP1_CI_AS AND cust.IsCurrent = 1
     LEFT JOIN dim.Dim_DocumentType dt ON RTRIM(dt.DocumentTypeCode) = RTRIM(d.co_tipo_doc) COLLATE SQL_Latin1_General_CP1_CI_AS
     OUTER APPLY (
-        SELECT SUM(fc.RetentionIVAAmount) AS Received
-        FROM fact.Fact_Collections fc
-        WHERE fc.IsVoided = 0 AND fc.InvoiceDocumentTypeKey = dt.DocumentTypeKey
-          AND RTRIM(fc.InvoiceNumber) = RTRIM(d.nro_doc) COLLATE SQL_Latin1_General_CP1_CI_AS
+        -- Read the cobros live from the ERP (same moment as d.saldo), not from fact.Fact_Collections, which is
+        -- only as fresh as the last incremental load: a cobro posted since then already dropped saldo.
+        SELECT SUM(x.monto_retencion_iva) AS Received
+        FROM Ncake_a.dbo.saCobroDocReng x
+        INNER JOIN Ncake_a.dbo.saCobro cb ON cb.cob_num = x.cob_num AND ISNULL(cb.anulado, 0) = 0
+        WHERE RTRIM(x.co_tipo_doc) = 'FACT' AND RTRIM(x.nro_doc) = RTRIM(d.nro_doc)
           AND cust.IsRetentionAgent = 1
     ) ret
     LEFT JOIN dim.Dim_Currency cur ON RTRIM(cur.CurrencyCode) = RTRIM(d.co_mone) COLLATE SQL_Latin1_General_CP1_CI_AS
