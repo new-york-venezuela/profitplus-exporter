@@ -42,16 +42,27 @@ export function retentionCohortQuery(dateRange: string): string {
 
 // Every open FACT of the latest snapshot with its customer and casa matriz (or store, per dimension), for the
 // per-customer CxC table. Both customer dimensions alias dim.Dim_Customer as `c`.
+// Entidad does NOT use the shared dimension join (an INNER JOIN to Dim_LegalEntity): a customer whose
+// LegalEntityKey is NULL (e.g. created between Load_Dim_Customer and Load_Dim_LegalEntity) would silently drop
+// out of the table while still counting in the KPIs. It is left-joined and falls back to being its own group.
 export function clientesQuery(dimension: Dimension): string {
+  const entidad = dimension === 'cliente_entidad';
   const spec = getDimensionSpec(dimension);
+  const join = entidad
+    ? 'JOIN dim.Dim_Customer c ON c.CustomerKey = a.CustomerKey LEFT JOIN dim.Dim_LegalEntity le ON le.LegalEntityKey = c.LegalEntityKey'
+    : spec.joinClause.replace(/\bf\b/g, 'a');
+  const groupKey = entidad
+    ? "ISNULL(CAST(le.LegalEntityKey AS varchar(20)), 'c' + CAST(c.CustomerKey AS varchar(20)))"
+    : spec.valueExpr;
+  const groupName = entidad ? 'ISNULL(le.LegalEntityName, ISNULL(c.CustomerName, c.CustomerCode))' : spec.labelExpr;
   return `
-    SELECT ${spec.valueExpr} AS GroupKey, ${spec.labelExpr} AS GroupName, c.LegalEntityRIF AS Rif,
+    SELECT ${groupKey} AS GroupKey, ${groupName} AS GroupName, c.LegalEntityRIF AS Rif,
       RTRIM(c.CustomerCode) AS CustomerCode, ISNULL(c.CustomerName, c.CustomerCode) AS CustomerName,
       RTRIM(a.InvoiceNumber) AS InvoiceNumber, CONVERT(char(10), a.InvoiceDate, 23) AS InvoiceDate,
       a.OutstandingBalance AS Saldo, a.Subtotal, a.VatAmount, a.RetentionReceived,
       CAST(c.IsRetentionAgent AS int) AS IsAgent
     FROM fact.Fact_AR_Snapshot a
-    ${spec.joinClause.replace(/\bf\b/g, 'a')}
+    ${join}
     JOIN dim.Dim_DocumentType dt ON dt.DocumentTypeKey = a.DocumentTypeKey AND RTRIM(dt.DocumentTypeCode) = 'FACT'
     WHERE a.SnapshotDateKey = @snapshotDateKey AND a.IsCreditNote = 0
   `;
