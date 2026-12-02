@@ -46,18 +46,22 @@ export function tiendasQuery(f: ChildFilters): string {
         ${f.returnsDateWhere} ${f.returnsBucketWhere} ${f.returnsSalesRepWhere}
       GROUP BY RTRIM(c.CustomerCode)
     )
-    SELECT s.Code AS GroupValue,
-           ISNULL(cur.CustomerName, s.Code) AS GroupLabel,
-           s.SalesGrossBs, s.SalesGrossUsd, s.GrossAmount, s.DiscountAmount, s.UnitsSold,
+    SELECT COALESCE(s.Code, r.Code) AS GroupValue,
+           ISNULL(cur.CustomerName, COALESCE(s.Code, r.Code)) AS GroupLabel,
+           ISNULL(s.SalesGrossBs, 0) AS SalesGrossBs,
+           CASE WHEN s.Code IS NULL THEN 0 ELSE s.SalesGrossUsd END AS SalesGrossUsd,
+           ISNULL(s.GrossAmount, 0) AS GrossAmount,
+           ISNULL(s.DiscountAmount, 0) AS DiscountAmount,
+           ISNULL(s.UnitsSold, 0) AS UnitsSold,
            ISNULL(r.ReturnsBs, 0) AS ReturnsBs,
            CASE WHEN r.Code IS NULL THEN 0 ELSE r.ReturnsUsd END AS ReturnsUsd
     FROM sales s
-    LEFT JOIN rets r ON r.Code = s.Code
+    FULL OUTER JOIN rets r ON r.Code = s.Code
     OUTER APPLY (
       SELECT TOP 1 c2.CustomerName FROM dim.Dim_Customer c2
-      WHERE RTRIM(c2.CustomerCode) = s.Code AND c2.IsCurrent = 1
+      WHERE RTRIM(c2.CustomerCode) = COALESCE(s.Code, r.Code) AND c2.IsCurrent = 1
     ) cur
-    ORDER BY s.SalesGrossBs DESC
+    ORDER BY ISNULL(s.SalesGrossBs, 0) DESC
   `;
 }
 
@@ -89,14 +93,18 @@ export function productosQuery(f: ChildFilters): string {
         ${f.returnsDateWhere} ${f.returnsBucketWhere} ${f.returnsSalesRepWhere}
       GROUP BY fr.ProductKey
     )
-    SELECT CAST(s.ProductKey AS varchar(20)) AS GroupValue,
+    SELECT CAST(COALESCE(s.ProductKey, r.ProductKey) AS varchar(20)) AS GroupValue,
            ISNULL(p.ProductName, p.ProductCode) AS GroupLabel,
-           s.SalesGrossBs, s.SalesGrossUsd, s.GrossAmount, s.DiscountAmount, s.UnitsSold,
+           ISNULL(s.SalesGrossBs, 0) AS SalesGrossBs,
+           CASE WHEN s.ProductKey IS NULL THEN 0 ELSE s.SalesGrossUsd END AS SalesGrossUsd,
+           ISNULL(s.GrossAmount, 0) AS GrossAmount,
+           ISNULL(s.DiscountAmount, 0) AS DiscountAmount,
+           ISNULL(s.UnitsSold, 0) AS UnitsSold,
            ISNULL(r.ReturnsBs, 0) AS ReturnsBs,
            CASE WHEN r.ProductKey IS NULL THEN 0 ELSE r.ReturnsUsd END AS ReturnsUsd
     FROM sales s
-    JOIN dim.Dim_Product p ON p.ProductKey = s.ProductKey
-    LEFT JOIN rets r ON r.ProductKey = s.ProductKey
-    ORDER BY s.SalesGrossBs DESC
+    FULL OUTER JOIN rets r ON r.ProductKey = s.ProductKey
+    JOIN dim.Dim_Product p ON p.ProductKey = COALESCE(s.ProductKey, r.ProductKey)
+    ORDER BY ISNULL(s.SalesGrossBs, 0) DESC
   `;
 }

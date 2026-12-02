@@ -29,4 +29,11 @@ describe('child queries', () => {
     expect(q).toContain('@storeCode');
     expect(q).toContain('QuantitySold');
   });
+  test('children keep returns-only rows so they sum to the parent', () => {
+    for (const q of [tiendasQuery(f), productosQuery(f)]) {
+      expect(q).toContain('FULL OUTER JOIN rets');
+      expect(q).not.toContain('LEFT JOIN rets');
+      expect(q).toContain('ISNULL(s.SalesGrossBs, 0)');
+    }
+  });
 });
