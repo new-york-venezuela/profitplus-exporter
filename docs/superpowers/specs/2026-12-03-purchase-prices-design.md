@@ -1,3 +1,5 @@
+> **Nota (2026-12-03):** la pestaña de Analítica descrita aquí fue reemplazada por una versión que lee del DWH: ver `2026-12-03-purchase-prices-dwh-design.md`. El Excel completo por línea de comandos sigue como se describe aquí.
+
 # Precios de insumos (last purchase vs 2-month average, USD) — design
 
 Status: draft for approval (2026-12-03).

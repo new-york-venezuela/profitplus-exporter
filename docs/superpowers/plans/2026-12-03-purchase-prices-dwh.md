@@ -15,7 +15,7 @@
 - Solo ERP actual en DWH y pestaña. El legacy solo existe en `bun run purchase-prices:export`.
 - Sin dato = `null` = "Sin datos", nunca `$0`. Menos de 3 compras: días medianos entre compras "Sin datos".
 - Migraciones del DWH re-ejecutables (`IF NOT EXISTS` / `CREATE OR ALTER`); cruces con `RTRIM` y `COLLATE SQL_Latin1_General_CP1_CI_AS`; el nombre de la base del ERP es `Ncake_a` como en los demás `Load_*`.
-- Reglas idénticas a `lib/purchase-prices/rules.ts`: unidad igual a `unidad` del mapeo (sensible a mayúsculas); `BS` = `moneda`; USD = `cost_unit_om`; BSD = `cost_unit` / tasa USD última en o antes de `fec_emis` (`fact.Fact_ExchangeRate.RateSell`, CurrencyCode `USD`); `atipica` = precio x cantidad < 0.25 USD o precio a más de 5x de la mediana del insumo (3 o más líneas con precio y total válido); facturas anuladas fuera.
+- Reglas idénticas a `lib/purchase-prices/rules.ts`: unidad igual a `unidad` del mapeo (sensible a mayúsculas); `BS` = `moneda`; USD = `cost_unit_om`; BSD = `cost_unit` / tasa USD última en o antes de `fec_emis` (`Ncake_a.dbo.saTasa.tasa_v`, USD; ruling in the ledger: the DWH rate table starts 2026-03-16); `atipica` = precio x cantidad < 0.25 USD o precio a más de 5x de la mediana del insumo (3 o más líneas con precio y total válido); facturas anuladas fuera.
 - Promedio = ponderado por cantidad en los 60 días hasta la última compra; última compra desempata por fecha, número de documento, renglón (`lastPurchase`).
 - Estadísticas de frecuencia y estabilidad: ventana de 365 días que termina en la última compra aceptada del insumo.
 - La ruta nueva exige `requireDwhAccess`; la ruta vieja `app/api/precios-insumos` se elimina. Respuestas de error: `{ error: string }`.

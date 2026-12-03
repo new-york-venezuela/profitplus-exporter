@@ -26,7 +26,7 @@ export function coreSql(): string {
     .replace(/\bdim\.Dim_PurchaseItemArticle\b/g, '#Dim_PurchaseItemArticle')
     .replace(/\bdim\.Dim_PurchaseItem\b/g, '#Dim_PurchaseItem')
     .replace(/\bdim\.Dim_Supplier\b/g, '#Dim_Supplier')
-    .replace(/\bfact\.Fact_ExchangeRate\b/g, '#Fact_ExchangeRate')
+    .replace(/\bNcake_a\.dbo\.saTasa\b/g, '#saTasa')
     .replace(/\bNcake_a\.dbo\.saFacturaCompraReng\b/g, '#saFacturaCompraReng')
     .replace(/\bNcake_a\.dbo\.saFacturaCompra\b/g, '#saFacturaCompra');
 }
@@ -35,8 +35,7 @@ const DDL = `
 CREATE TABLE #Dim_PurchaseItem (ItemKey int, Unidad varchar(6) COLLATE DATABASE_DEFAULT, PrecioFijoUsd decimal(18,5) NULL);
 CREATE TABLE #Dim_PurchaseItemArticle (ItemKey int, ProductCode char(30) COLLATE DATABASE_DEFAULT);
 CREATE TABLE #Dim_Supplier (SupplierKey int, SupplierCode char(16) COLLATE DATABASE_DEFAULT);
-CREATE TABLE #Dim_Currency (CurrencyKey int, CurrencyCode char(6) COLLATE DATABASE_DEFAULT);
-CREATE TABLE #Fact_ExchangeRate (DateKey int, CurrencyKey int, RateSell decimal(21,8) NULL);
+CREATE TABLE #saTasa (fecha smalldatetime, co_mone char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, tasa_v decimal(21,8));
 CREATE TABLE #saFacturaCompra (doc_num char(20) COLLATE SQL_Latin1_General_CP1_CI_AS, co_prov char(16) COLLATE SQL_Latin1_General_CP1_CI_AS,
   co_mone char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, fec_emis smalldatetime, anulado bit NULL);
 CREATE TABLE #saFacturaCompraReng (doc_num char(20) COLLATE SQL_Latin1_General_CP1_CI_AS, reng_num int, co_art char(30) COLLATE SQL_Latin1_General_CP1_CI_AS,
@@ -57,7 +56,7 @@ async function run(pool: sql.ConnectionPool, seed: (tx: sql.Transaction) => Prom
     await new sql.Request(tx).batch(DDL);
     await seed(tx);
     await new sql.Request(tx).batch(itemSeed);
-    await new sql.Request(tx).batch(`DECLARE @UsdKey int = (SELECT TOP 1 CurrencyKey FROM #Dim_Currency WHERE RTRIM(CurrencyCode) = 'USD');\n${coreSql()}`);
+    await new sql.Request(tx).batch(`${coreSql()}`);
     const rows = (await new sql.Request(tx).query(RESULT)).recordset;
     return rows.map(r => ({ ...r, quantity: Number(r.quantity), priceUsd: r.priceUsd == null ? null : Number(r.priceUsd), reason: r.reason ?? null }));
   } finally {
@@ -81,11 +80,9 @@ export function priceSynthetic(
   pool: sql.ConnectionPool,
   input: { items: CoreItem[]; lines: CoreLine[]; rates: { date: string; rate: number }[]; suppliers?: { code: string; key: number }[] },
 ): Promise<CoreRow[]> {
-  const dk = (d: string) => Number(d.replaceAll('-', ''));
   const seed = async (tx: sql.Transaction) => {
     const parts = [
-      `INSERT INTO #Dim_Currency VALUES (1, 'USD'), (2, 'BSD');`,
-      ...input.rates.map(r => `INSERT INTO #Fact_ExchangeRate VALUES (${dk(r.date)}, 1, ${r.rate});`),
+      ...input.rates.map(r => `INSERT INTO #saTasa VALUES ('${r.date}', 'USD', ${r.rate});`),
       ...(input.suppliers ?? []).map(s => `INSERT INTO #Dim_Supplier VALUES (${s.key}, ${q(s.code)});`),
       ...input.lines.map(l =>
         `INSERT INTO #saFacturaCompra VALUES (${q(l.doc)}, ${q(l.coProv ?? 'P0')}, ${q(l.coMone)}, '${l.date}', ${l.anulado ? 1 : 0});\n` +
@@ -96,13 +93,12 @@ export function priceSynthetic(
   return run(pool, seed, itemsSql(input.items));
 }
 
-/** Real data (read-only copies of the live ERP purchase tables and the DWH rate/supplier tables) for the given items. */
+/** Real data (read-only copies of the live ERP purchase and rate tables and the DWH supplier table) for the given items. */
 export function priceReal(pool: sql.ConnectionPool, items: CoreItem[]): Promise<CoreRow[]> {
   const dwh = process.env.DW_NAME ?? 'DWH_AlimentosNY';
   const seed = async (tx: sql.Transaction) => {
     await new sql.Request(tx).batch(`
-      INSERT INTO #Dim_Currency SELECT CurrencyKey, CurrencyCode FROM [${dwh}].dim.Dim_Currency;
-      INSERT INTO #Fact_ExchangeRate SELECT DateKey, CurrencyKey, RateSell FROM [${dwh}].fact.Fact_ExchangeRate;
+      INSERT INTO #saTasa SELECT fecha, co_mone, tasa_v FROM dbo.saTasa;
       INSERT INTO #Dim_Supplier SELECT SupplierKey, SupplierCode FROM [${dwh}].dim.Dim_Supplier;
       INSERT INTO #saFacturaCompra SELECT doc_num, co_prov, co_mone, fec_emis, anulado FROM dbo.saFacturaCompra;
       INSERT INTO #saFacturaCompraReng SELECT doc_num, reng_num, co_art, co_uni, cost_unit, cost_unit_om, total_art FROM dbo.saFacturaCompraReng;`);

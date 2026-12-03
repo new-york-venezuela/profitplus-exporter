@@ -4,8 +4,10 @@
 -- and the mapping can change between loads). The pricing rules mirror lib/purchase-prices/rules.ts exactly
 -- (the parity test scripts/dwh/__tests__/purchase-prices-parity.test.ts keeps them honest):
 --   * unit must equal the item's Unidad (case-sensitive), else DiscardReason 'unidad'
---   * BS invoices -> 'moneda'; USD invoices price = cost_unit_om; BSD invoices price = cost_unit / USD RateSell on the
---     latest DateKey on or before the emission date; no usable rate -> 'sin_tasa' (PriceUsd stays NULL, never 0)
+--   * BS invoices -> 'moneda'; USD invoices price = cost_unit_om; BSD invoices price = cost_unit / USD saTasa.tasa_v on the
+--     latest date on or before the emission date; no usable rate -> 'sin_tasa' (PriceUsd stays NULL, never 0).
+--     The rate is read from Ncake_a.dbo.saTasa, NOT fact.Fact_ExchangeRate: the DWH rates only start on 2026-03-16
+--     while the current ERP holds purchases (and rates) from January, so the DWH table would drop those lines.
 --   * 'atipica': price x quantity < 0.25 USD, or price more than 5x away from the item's median (3+ valid lines)
 -- Spec: docs/superpowers/specs/2026-12-03-purchase-prices-dwh-design.md
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Dim_PurchaseItem' AND schema_id = SCHEMA_ID('dim'))
@@ -68,8 +70,6 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    DECLARE @UsdKey int = (SELECT TOP 1 CurrencyKey FROM dim.Dim_Currency WHERE RTRIM(CurrencyCode) = 'USD');
-
     BEGIN TRANSACTION;
     DELETE FROM fact.Fact_PurchasePrice;
 
@@ -77,7 +77,7 @@ BEGIN
     ;WITH Lines AS (
         SELECT it.ItemKey, it.Unidad, a.ProductCode,
                RTRIM(r.doc_num) AS InvoiceNumber, r.reng_num AS LineNumber, RTRIM(r.co_uni) AS UnitCode,
-               RTRIM(f.co_mone) AS CoMone, CONVERT(int, FORMAT(f.fec_emis, 'yyyyMMdd')) AS DateKey,
+               RTRIM(f.co_mone) AS CoMone, CONVERT(int, FORMAT(f.fec_emis, 'yyyyMMdd')) AS DateKey, CAST(f.fec_emis AS date) AS EmisDate,
                r.cost_unit, r.cost_unit_om, r.total_art AS Quantity, sup.SupplierKey
         FROM dim.Dim_PurchaseItem it
         INNER JOIN dim.Dim_PurchaseItemArticle a ON a.ItemKey = it.ItemKey
@@ -102,10 +102,10 @@ BEGIN
                END AS BaseReason
         FROM Lines l
         OUTER APPLY (
-            SELECT TOP 1 fx.RateSell
-            FROM fact.Fact_ExchangeRate fx
-            WHERE fx.CurrencyKey = @UsdKey AND fx.DateKey <= l.DateKey
-            ORDER BY fx.DateKey DESC
+            SELECT TOP 1 tx.tasa_v AS RateSell
+            FROM Ncake_a.dbo.saTasa tx
+            WHERE RTRIM(tx.co_mone) IN ('USD', 'US$') AND CAST(tx.fecha AS date) <= l.EmisDate
+            ORDER BY tx.fecha DESC
         ) rt
     ),
     Valid AS (

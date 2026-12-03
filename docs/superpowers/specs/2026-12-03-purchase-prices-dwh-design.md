@@ -39,7 +39,7 @@ Para que A no se desvíe del Excel, las reglas de filtro se escriben en SQL con 
 
 ### Reglas del proc (espejo de `rules.ts`, solo ERP actual)
 
-- Precio USD: factura USD (`co_mone` USD) = `cost_unit_om`; factura BSD = `cost_unit` / tasa USD de `fact.Fact_ExchangeRate` en la última fecha menor o igual a la emisión; `BS` = descartada `moneda`; sin tasa = `sin_tasa`. Nunca 0: sin dato es NULL.
+- Precio USD: factura USD (`co_mone` USD) = `cost_unit_om`; factura BSD = `cost_unit` / `saTasa.tasa_v` USD del ERP actual en la última fecha menor o igual a la emisión (no `fact.Fact_ExchangeRate`: el DWH solo tiene tasas desde 2026-03-16 y el ERP actual tiene compras desde enero); `BS` = descartada `moneda`; sin tasa = `sin_tasa`. Nunca 0: sin dato es NULL.
 - Se conserva solo la línea cuyo `co_uni` es la unidad del insumo (`unidad`).
 - `atipica`: total de línea (precio x cantidad) menor a 0.25 USD, o precio a más de 5 veces de la mediana del insumo (con 3 o más líneas), mediana calculada en SQL sobre las líneas con precio.
 - Facturas anuladas fuera.
