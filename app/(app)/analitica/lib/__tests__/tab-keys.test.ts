@@ -60,10 +60,10 @@ describe('retired tab: cadencia, and the final tab list', () => {
   });
   test('the consolidated tab list, in order', () => {
     expect([...TAB_KEYS]).toEqual([
-      'resumen', 'seguimiento', 'ventas', 'devoluciones', 'cxc', 'clientes', 'productos', 'finanzas', 'multimoneda', 'compras', 'prospecto',
+      'resumen', 'seguimiento', 'ventas', 'devoluciones', 'cxc', 'clientes', 'productos', 'finanzas', 'multimoneda', 'compras', 'precios-insumos', 'prospecto',
     ]);
     expect(TAB_KEYS.map(k => TAB_LABELS[k])).toEqual([
-      'Resumen', 'Seguimiento', 'Ventas', 'Devoluciones', 'CXC y Cobranzas', 'Clientes', 'Productos', 'Finanzas', 'Multimoneda', 'Compras', 'Perfil de prospecto',
+      'Resumen', 'Seguimiento', 'Ventas', 'Devoluciones', 'CXC y Cobranzas', 'Clientes', 'Productos', 'Finanzas', 'Multimoneda', 'Compras', 'Precios de insumos', 'Perfil de prospecto',
     ]);
   });
   test('every retired key falls back', () => {

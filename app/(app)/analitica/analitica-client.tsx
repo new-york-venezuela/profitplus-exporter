@@ -22,6 +22,7 @@ import TabFinanzas from './tabs/tab-finanzas';
 import TabMultimoneda from './tabs/tab-multimoneda';
 import TabCompras from './tabs/tab-compras';
 import TabProspecto from './tabs/tab-prospecto';
+import TabPreciosInsumos from './tabs/tab-precios-insumos';
 
 export interface TabComponentProps {
   dateRange: DateRange;
@@ -48,6 +49,7 @@ const TAB_COMPONENTS: Record<TabKey, ComponentType<TabComponentProps>> = {
   finanzas: TabFinanzas,
   multimoneda: TabMultimoneda,
   compras: TabCompras,
+  'precios-insumos': TabPreciosInsumos,
 };
 
 const TABS: TabDef[] = TAB_KEYS.map(key => ({ key, label: TAB_LABELS[key], component: TAB_COMPONENTS[key] }));

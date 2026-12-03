@@ -12,6 +12,7 @@ export const TAB_KEYS = [
   'finanzas',
   'multimoneda',
   'compras',
+  'precios-insumos',
   'prospecto',
 ] as const;
 
@@ -31,6 +32,7 @@ export const TAB_LABELS: Record<TabKey, string> = {
   finanzas: 'Finanzas',
   multimoneda: 'Multimoneda',
   compras: 'Compras',
+  'precios-insumos': 'Precios de insumos',
 };
 
 const KEY_SET: ReadonlySet<string> = new Set(TAB_KEYS);
