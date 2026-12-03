@@ -8,7 +8,12 @@ import { ItemDetailPanel } from '../components/precios-insumos/item-detail-panel
 type SortKey = 'nombre' | 'lastPriceUsd' | 'avgPriceUsd' | 'diffPct';
 
 const usd = (v: number | null) => (v == null ? 'Sin datos' : `$${v.toFixed(v < 1 ? 3 : 2)}`);
-const pct = (v: number | null) => (v == null ? 'Sin datos' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+const pct = (v: number | null) => {
+  if (v == null) return 'Sin datos';
+  const text = (v * 100).toFixed(1);
+  return Number(text) === 0 ? '0.0%' : `${v > 0 ? '+' : ''}${text}%`;
+};
+const noData = (text: string) => (text === 'Sin datos' ? <span className="text-gray-400">{text}</span> : text);
 
 function Badge({ row }: { row: DwhPriceRow }) {
   if (row.estado === 'fijo') return <span className="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-xs text-blue-800">Fijo</span>;
@@ -16,7 +21,7 @@ function Badge({ row }: { row: DwhPriceRow }) {
   return null;
 }
 
-const COLUMNS = 6;
+const COLUMNS = 7;
 
 export default function TabPreciosInsumos(_props: TabComponentProps) {
   const [data, setData] = useState<DwhPriceResponse | null>(null);
@@ -60,8 +65,8 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
     return next;
   });
 
-  const th = (key: SortKey, label: string, cls = '') => (
-    <th scope="col" aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} className={`px-2 py-2 text-left text-xs font-semibold text-gray-600 ${cls}`}>
+  const th = (key: SortKey, label: string, align: 'left' | 'right' = 'left') => (
+    <th scope="col" aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} className={`px-2 py-1.5 text-xs font-semibold text-gray-600 ${align === 'right' ? 'text-right' : 'text-left'}`}>
       <button type="button" onClick={() => setSort(s => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))}>{label}</button>
     </th>
   );
@@ -73,7 +78,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
   }
 
   return (
-    <div className="max-w-4xl space-y-3">
+    <div className="w-[46rem] max-w-full space-y-3">
       <p className="text-xs text-gray-500">
         Siempre en USD, a la tasa de cada compra · promedio de los 60 días hasta la última compra · solo ERP actual
         {data.loadedAtUtc ? ` · Datos cargados el ${data.loadedAtUtc.slice(0, 10)}` : ''}
@@ -97,15 +102,19 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
         <a href="/api/dwh/precios-insumos?format=xlsx" className="ml-auto rounded bg-gray-900 px-3 py-1.5 text-sm text-white">Exportar a Excel</a>
       </div>
       <div className="rounded-lg border border-gray-300 bg-white">
-        <table className="w-full table-fixed text-sm">
+        <table className="w-[46rem] max-w-full table-fixed text-sm">
+          <colgroup>
+            <col className="w-8" /><col /><col className="w-16" /><col className="w-24" /><col className="w-28" /><col className="w-28" /><col className="w-20" />
+          </colgroup>
           <thead className="bg-gray-50">
             <tr>
-              <th scope="col" className="w-8 px-2 py-2"><span className="sr-only">Detalle</span></th>
+              <th scope="col" className="px-2 py-1.5"><span className="sr-only">Detalle</span></th>
               {th('nombre', 'Insumo')}
-              <th scope="col" className="w-14 px-2 py-2 text-left text-xs font-semibold text-gray-600">Unidad</th>
-              {th('lastPriceUsd', 'Último', 'w-28')}
-              {th('avgPriceUsd', 'Prom. 2 meses', 'w-28')}
-              {th('diffPct', 'Dif.', 'w-20')}
+              <th scope="col" className="px-2 py-1.5 text-left text-xs font-semibold text-gray-600">Unidad</th>
+              {th('lastPriceUsd', 'Último', 'right')}
+              <th scope="col" className="px-2 py-1.5 text-left text-xs font-semibold text-gray-600">Fecha</th>
+              {th('avgPriceUsd', 'Prom. 2 meses', 'right')}
+              {th('diffPct', 'Dif.', 'right')}
             </tr>
           </thead>
           <tbody>
@@ -115,19 +124,17 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
               return (
                 <Fragment key={r.nombre}>
                   <tr className="border-t border-gray-200">
-                    <td className="px-2 py-2">
+                    <td className="px-2 py-1.5">
                       <button type="button" aria-label={`Ver detalle de ${r.nombre}`} aria-expanded={isOpen} aria-controls={panelId} onClick={() => toggle(r.nombre)} className="text-gray-500">
                         {isOpen ? '▾' : '▸'}
                       </button>
                     </td>
-                    <td className="truncate px-2 py-2">{r.nombre}<Badge row={r} /></td>
-                    <td className="px-2 py-2 text-gray-600">{r.unidad}</td>
-                    <td className="px-2 py-2 tabular-nums">
-                      {usd(r.lastPriceUsd)}
-                      {r.lastDate ? <span className="hidden text-xs text-gray-400 sm:block">{r.lastDate}</span> : null}
-                    </td>
-                    <td className="px-2 py-2 tabular-nums">{usd(r.avgPriceUsd)}{r.avgCount > 0 ? <span className="text-xs text-gray-400"> ({r.avgCount})</span> : null}</td>
-                    <td className="px-2 py-2 tabular-nums">{pct(r.diffPct)}</td>
+                    <td className="truncate px-2 py-1.5">{r.nombre}<Badge row={r} /></td>
+                    <td className="px-2 py-1.5 text-gray-600">{r.unidad}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{noData(usd(r.lastPriceUsd))}</td>
+                    <td className="px-2 py-1.5 text-xs text-gray-500">{r.lastDate ?? ''}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{noData(usd(r.avgPriceUsd))}{r.avgCount > 0 ? <span className="text-xs text-gray-400"> ({r.avgCount})</span> : null}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{noData(pct(r.diffPct))}</td>
                   </tr>
                   {isOpen ? (
                     <tr id={panelId} className="bg-gray-50">

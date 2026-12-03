@@ -56,7 +56,8 @@ describe('TabPreciosInsumos', () => {
   test('the table does not stretch across the whole page', async () => {
     const { container } = render(<TabPreciosInsumos {...props} />);
     await screen.findByText('Azucar');
-    expect((container.firstElementChild as HTMLElement).className).toContain('max-w-4xl');
+    expect((container.firstElementChild as HTMLElement).className).toContain('w-[46rem]');
+    expect(container.querySelector('table')!.className).not.toMatch(/(^|\s)w-full/);
   });
   test('null price renders "Sin datos", never $0', async () => {
     render(<TabPreciosInsumos {...props} />);
@@ -69,11 +70,20 @@ describe('TabPreciosInsumos', () => {
     render(<TabPreciosInsumos {...props} />);
     expect((await screen.findByText('Agua')).closest('tr')!.textContent).toContain('Fijo');
   });
-  test('compact table: five columns plus the expander, no horizontal scroll container', async () => {
+  test('compact table: one row per item (date in its own column), no horizontal scroll container', async () => {
     const { container } = render(<TabPreciosInsumos {...props} />);
     await screen.findByText('Azucar');
-    expect(container.querySelectorAll('thead th').length).toBe(6);
+    expect(container.querySelectorAll('thead th').length).toBe(7);
+    expect(screen.getByText('2026-11-24').closest('td')!.textContent).toBe('2026-11-24');
     expect(container.innerHTML).not.toContain('overflow-x-auto');
+  });
+  test('a tiny negative difference reads 0.0%, never -0.0%', async () => {
+    respond({ ...payload, rows: [{ ...payload.rows[0], diffPct: -0.0004 }] });
+    render(<TabPreciosInsumos {...props} />);
+    const row = (await screen.findByText('Azucar')).closest('tr')!;
+    expect(row.textContent).toContain('0.0%');
+    expect(row.textContent).not.toContain('-0.0%');
+    expect(row.textContent).not.toContain('+0.0%');
   });
   test('categoria filter hides other rows', async () => {
     render(<TabPreciosInsumos {...props} />);
