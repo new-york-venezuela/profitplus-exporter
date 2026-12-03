@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { planMappingSync, syncMappingToDwh, type SyncPlan } from '../dwh-sync';
+import { planMappingSync, syncMappingFromCsv, syncMappingToDwh, type SyncPlan } from '../dwh-sync';
+import { MappingError } from '../load';
 import type { MappingRow } from '../types';
 
 const row = (o: Partial<MappingRow>): MappingRow => ({
@@ -101,5 +102,35 @@ describe('syncMappingToDwh', () => {
     const f = fakePool();
     await syncMappingToDwh(f.pool, { items: [] });
     expect(f.log.some(l => /DELETE FROM dim\.Dim_PurchaseItem\b(?!Article)/.test(l.sql))).toBe(true);
+  });
+});
+
+describe('syncMappingToDwh without reload (used by the nightly load, which runs the proc itself)', () => {
+  test('writes the mapping and does not execute the load procedure', async () => {
+    const f = fakePool();
+    await syncMappingToDwh(f.pool, plan, { reload: false });
+    expect(f.events()).toEqual(['begin', 'commit']);
+    expect(f.log.some(l => l.sql.startsWith('EXEC'))).toBe(false);
+  });
+});
+
+describe('syncMappingFromCsv', () => {
+  const csv = (code: string) => `nombre;categoria;unidad;co_art_actual;co_art_legacy;nota;precio_fijo_usd;gramos_por_pieza;unidades_por_paquete\nHarina;Insumo;KG;${code};;;;;\n`;
+  const erp = (codes: string[]) => ({
+    request: () => ({ query: async () => ({ recordset: codes.map(c => ({ co_art: c, art_des: 'x', co_uni: 'KG' })) }) }),
+  }) as never;
+
+  test('an article code that does not exist in the ERP is rejected before anything is written', async () => {
+    const f = fakePool();
+    await expect(syncMappingFromCsv({ csv: csv('9999999'), erp: erp(['0000084']), dwh: f.pool, reload: false })).rejects.toBeInstanceOf(MappingError);
+    expect(f.events()).toEqual([]);
+    expect(f.log).toEqual([]);
+  });
+
+  test('a valid mapping is written', async () => {
+    const f = fakePool();
+    const res = await syncMappingFromCsv({ csv: csv('0000084'), erp: erp(['0000084']), dwh: f.pool, reload: false });
+    expect(res).toEqual({ items: 1, codes: 1 });
+    expect(f.events()).toEqual(['begin', 'commit']);
   });
 });

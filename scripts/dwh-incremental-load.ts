@@ -9,6 +9,9 @@ import { getDb } from '@/lib/db/sqlite';
 import { getPool } from '@/lib/db/mssql';
 import { INCREMENTAL_LOAD } from '@/lib/dwh/incremental-load-sql';
 import { reconcileOrphanFacts } from './dwh-reconcile';
+import { readFileSync } from 'node:fs';
+import { syncMappingFromCsv } from '@/lib/purchase-prices/dwh-sync';
+import { MAPPING_PATH } from '@/lib/purchase-prices/load';
 
 export { INCREMENTAL_LOAD };
 
@@ -24,6 +27,15 @@ async function main() {
         // already-loaded historical sales stay in sync too, not just new ones.
         const erpPool = await getPool();
         await loadRecipeCostSnapshots({ sqliteDb: getDb(), erpPool, dwhPool: pool });
+
+        // Raw-material / packaging price list: copy the reviewed CSV mapping into the DWH so the batch's
+        // Load_Fact_PurchasePrice prices the current list. A bad or unsyncable mapping must not stop the load.
+        try {
+            const m = await syncMappingFromCsv({ csv: readFileSync(MAPPING_PATH, 'utf8'), erp: erpPool, dwh: pool, reload: false });
+            console.log(`Precios de insumos: ${m.items} insumos, ${m.codes} códigos`);
+        } catch (e) {
+            console.warn(`Precios de insumos: mapeo no sincronizado (${(e as Error).message}); se usa el último mapeo del DWH`);
+        }
 
         await pool.request().batch(INCREMENTAL_LOAD);
 

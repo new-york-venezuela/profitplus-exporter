@@ -1,4 +1,7 @@
 import sql from 'mssql';
+import { fetchKnownArticles } from './erp-reader';
+import { MappingError } from './load';
+import { parseMappingCsv, validateMapping } from './mapping';
 import type { MappingRow } from './types';
 
 const LOAD_TIMEOUT_MS = 600_000;
@@ -32,7 +35,11 @@ export function planMappingSync(mapping: MappingRow[]): SyncPlan {
  * ItemKey stays stable, replace the codes, delete items no longer listed; their fact rows go with them by cascade),
  * then refreshes fact.Fact_PurchasePrice so the change shows without waiting for the nightly load.
  */
-export async function syncMappingToDwh(pool: sql.ConnectionPool, plan: SyncPlan): Promise<{ items: number; codes: number }> {
+export async function syncMappingToDwh(
+  pool: sql.ConnectionPool,
+  plan: SyncPlan,
+  opts: { reload?: boolean } = {},
+): Promise<{ items: number; codes: number }> {
   const tx = pool.transaction();
   await tx.begin();
   let codes = 0;
@@ -74,6 +81,7 @@ export async function syncMappingToDwh(pool: sql.ConnectionPool, plan: SyncPlan)
     await tx.rollback();
     throw e;
   }
+  if (opts.reload === false) return { items: plan.items.length, codes };
   try {
     // The proc scans every purchase line of the ERP: allow far more than mssql's 15 s default.
     // mssql accepts per-request overrides at runtime; its typings only declare request().
@@ -83,4 +91,21 @@ export async function syncMappingToDwh(pool: sql.ConnectionPool, plan: SyncPlan)
     throw new Error(`Mapeo sincronizado, pero Fact_PurchasePrice no se recargó (${(e as Error).message}). Ejecuta dwh:incremental-load para recargarlo.`);
   }
   return { items: plan.items.length, codes };
+}
+
+/** Validates the mapping CSV against the current ERP's articles (legacy codes are not checked) and mirrors it into the DWH. */
+export async function syncMappingFromCsv(input: {
+  csv: string;
+  erp: sql.ConnectionPool;
+  dwh: sql.ConnectionPool;
+  reload?: boolean;
+}): Promise<{ items: number; codes: number }> {
+  const mapping = parseMappingCsv(input.csv);
+  const known = {
+    actual: new Set((await fetchKnownArticles(input.erp)).map(a => a.coArt)),
+    legacy: new Set(mapping.flatMap(m => m.coArtLegacy)),
+  };
+  const problems = validateMapping(mapping, known);
+  if (problems.length) throw new MappingError(problems);
+  return syncMappingToDwh(input.dwh, planMappingSync(mapping), { reload: input.reload });
 }
