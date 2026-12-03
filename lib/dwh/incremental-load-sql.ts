@@ -24,4 +24,5 @@ EXEC dwh.Load_Fact_Collections;
 EXEC dwh.Load_Fact_Invoice_Retention;
 EXEC dwh.Load_Fact_CashMovements;
 EXEC dwh.Load_Fact_Purchases;
+EXEC dwh.Load_Fact_PurchasePrice;
 `;
