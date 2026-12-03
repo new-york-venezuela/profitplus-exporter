@@ -44,3 +44,10 @@ export function formatDate(date: unknown): string {
     // in servers or computers running in UTC-4
     return dayjs.utc(date as string).format("YYYY-MM-DD");
 }
+
+/** Adds whole days to a YYYY-MM-DD key (UTC arithmetic, no time zone drift). */
+export function addDaysKey(key: string, days: number): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
