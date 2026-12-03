@@ -21,6 +21,10 @@ describe('buildPriceWorkbook', () => {
   test('four sheets in order', () => {
     expect(wb.SheetNames).toEqual(['Precios', 'Sin compras', 'Descartados', 'Candidatos']);
   });
+  test('the DWH export leaves the Candidatos sheet out', () => {
+    const slim = XLSX.read(buildPriceWorkbook(table, { includeCandidatos: false }), { type: 'buffer' });
+    expect(slim.SheetNames).toEqual(['Precios', 'Sin compras', 'Descartados']);
+  });
   test('numeric price stays numeric; percent is a number', () => {
     const [a] = sheet('Precios');
     expect(a['Último precio (USD)']).toBe(1.8);

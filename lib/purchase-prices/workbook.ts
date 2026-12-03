@@ -33,7 +33,7 @@ function addSheet(wb: XLSX.WorkBook, name: string, rows: Record<string, unknown>
   XLSX.utils.book_append_sheet(wb, ws, name);
 }
 
-export function buildPriceWorkbook(table: PriceTable): Buffer {
+export function buildPriceWorkbook(table: PriceTable, opts: { includeCandidatos?: boolean } = {}): Buffer {
   const wb = XLSX.utils.book_new();
   addSheet(wb, 'Precios', table.rows.map(preciosRow), PRECIOS_HEADERS);
   addSheet(wb, 'Sin compras', table.sinCompras.map(s => ({ Nombre: s.nombre, Motivo: s.motivo })), ['Nombre', 'Motivo']);
@@ -42,7 +42,7 @@ export function buildPriceWorkbook(table: PriceTable): Buffer {
     table.descartados.map(d => ({ Nombre: d.nombre, Fuente: FUENTE[d.source], Documento: d.docNum, Artículo: d.coArt, Fecha: d.fecEmis, Unidad: d.coUni, Cantidad: d.quantity, Motivo: d.reason })),
     ['Nombre', 'Fuente', 'Documento', 'Artículo', 'Fecha', 'Unidad', 'Cantidad', 'Motivo'],
   );
-  addSheet(
+  if (opts.includeCandidatos !== false) addSheet(
     wb, 'Candidatos',
     table.candidatos.map(c => ({ Fuente: FUENTE[c.source], Código: c.coArt, Artículo: c.artDes, 'Última compra': c.lastDate, Líneas: c.lines })),
     ['Fuente', 'Código', 'Artículo', 'Última compra', 'Líneas'],
