@@ -37,8 +37,30 @@ describe('TabPreciosInsumos', () => {
     await screen.findByText('Azucar');
     expect((globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]).toBe('/api/dwh/precios-insumos');
   });
+  test('items without purchases are hidden by default and shown with the toggle', async () => {
+    render(<TabPreciosInsumos {...props} />);
+    await screen.findByText('Azucar');
+    expect(screen.queryByText('Oregano')).toBeNull();
+    expect(screen.getByText('Agua')).toBeTruthy(); // fixed price still shown: it has a price
+    await userEvent.click(screen.getByLabelText('Mostrar sin compras (1)'));
+    expect(screen.getByText('Oregano')).toBeTruthy();
+    await userEvent.click(screen.getByLabelText('Mostrar sin compras (1)'));
+    expect(screen.queryByText('Oregano')).toBeNull();
+  });
+  test('the toggle is not offered when every item has purchases', async () => {
+    respond({ ...payload, rows: payload.rows.filter(r => r.estado !== 'sin_compras') });
+    render(<TabPreciosInsumos {...props} />);
+    await screen.findByText('Azucar');
+    expect(screen.queryByLabelText(/Mostrar sin compras/)).toBeNull();
+  });
+  test('the table does not stretch across the whole page', async () => {
+    const { container } = render(<TabPreciosInsumos {...props} />);
+    await screen.findByText('Azucar');
+    expect((container.firstElementChild as HTMLElement).className).toContain('max-w-4xl');
+  });
   test('null price renders "Sin datos", never $0', async () => {
     render(<TabPreciosInsumos {...props} />);
+    await userEvent.click(await screen.findByLabelText('Mostrar sin compras (1)'));
     const row = (await screen.findByText('Oregano')).closest('tr')!;
     expect(row.textContent).toContain('Sin datos');
     expect(row.textContent).not.toContain('$0');
@@ -63,9 +85,9 @@ describe('TabPreciosInsumos', () => {
   test('search by name filters rows', async () => {
     render(<TabPreciosInsumos {...props} />);
     await screen.findByText('Azucar');
-    await userEvent.type(screen.getByPlaceholderText('Buscar insumo…'), 'oreg');
+    await userEvent.type(screen.getByPlaceholderText('Buscar insumo…'), 'bols');
     await waitFor(() => expect(screen.queryByText('Azucar')).toBeNull());
-    expect(screen.getByText('Oregano')).toBeTruthy();
+    expect(screen.getByText('Bolsa 4 granos')).toBeTruthy();
   });
   test('export link points at the DWH xlsx format', async () => {
     render(<TabPreciosInsumos {...props} />);

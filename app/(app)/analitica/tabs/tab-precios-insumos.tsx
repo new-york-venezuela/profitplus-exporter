@@ -25,6 +25,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'nombre', dir: 1 });
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [showEmpty, setShowEmpty] = useState(false);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -40,7 +41,8 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = (data?.rows ?? []).filter(r => (!categoria || r.categoria === categoria) && (!q || r.nombre.toLowerCase().includes(q)));
+    const filtered = (data?.rows ?? []).filter(r =>
+      (showEmpty || r.estado !== 'sin_compras') && (!categoria || r.categoria === categoria) && (!q || r.nombre.toLowerCase().includes(q)));
     // null values always sort last, whatever the direction
     return [...filtered].sort((a, b) => {
       const x = a[sort.key], y = b[sort.key];
@@ -49,7 +51,8 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
       if (y == null) return -1;
       return (typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number)) * sort.dir;
     });
-  }, [data, categoria, query, sort]);
+  }, [data, categoria, query, sort, showEmpty]);
+  const emptyCount = (data?.rows ?? []).filter(r => r.estado === 'sin_compras').length;
 
   const toggle = (name: string) => setOpen(prev => {
     const next = new Set(prev);
@@ -70,7 +73,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="max-w-4xl space-y-3">
       <p className="text-xs text-gray-500">
         Siempre en USD, a la tasa de cada compra · promedio de los 60 días hasta la última compra · solo ERP actual
         {data.loadedAtUtc ? ` · Datos cargados el ${data.loadedAtUtc.slice(0, 10)}` : ''}
@@ -85,6 +88,12 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
           </select>
         </label>
         <input placeholder="Buscar insumo…" value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 text-sm sm:max-w-xs" />
+        {emptyCount > 0 ? (
+          <label className="flex items-center gap-1.5 text-sm text-gray-700">
+            <input type="checkbox" checked={showEmpty} onChange={e => setShowEmpty(e.target.checked)} />
+            Mostrar sin compras ({emptyCount})
+          </label>
+        ) : null}
         <a href="/api/dwh/precios-insumos?format=xlsx" className="ml-auto rounded bg-gray-900 px-3 py-1.5 text-sm text-white">Exportar a Excel</a>
       </div>
       <div className="rounded-lg border border-gray-300 bg-white">
