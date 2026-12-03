@@ -47,6 +47,7 @@
     "dwh:incremental-load": "bun --run run scripts/dwh-incremental-load.ts",
     "cxc:reconcile": "bun --bun run scripts/cxc-retention-reconcile.ts",
     "purchase-prices:draft-mapping": "bun --bun run --env-file=.env.local scripts/purchase-prices-draft-mapping.ts",
+    "purchase-prices:sync-mapping": "bun --bun run --env-file=.env.local scripts/purchase-prices-sync-mapping.ts",
     "purchase-prices:export": "bun --bun run --env-file=.env.local scripts/purchase-prices-export.ts",
     "dwh:snapshot-load": "bun --run run scripts/dwh-snapshot-load.ts",
     "dwh:backfill": "bun --bun run scripts/dwh-backfill.ts",
