@@ -1,6 +1,8 @@
 import sql from 'mssql';
 import type { MappingRow } from './types';
 
+const LOAD_TIMEOUT_MS = 600_000;
+
 export interface SyncItem {
   nombre: string;
   categoria: string;
@@ -72,6 +74,13 @@ export async function syncMappingToDwh(pool: sql.ConnectionPool, plan: SyncPlan)
     await tx.rollback();
     throw e;
   }
-  await pool.request().execute('dwh.Load_Fact_PurchasePrice');
+  try {
+    // The proc scans every purchase line of the ERP: allow far more than mssql's 15 s default.
+    // mssql accepts per-request overrides at runtime; its typings only declare request().
+    const withTimeout = pool as unknown as { request(overrides: { requestTimeout: number }): sql.Request };
+    await withTimeout.request({ requestTimeout: LOAD_TIMEOUT_MS }).execute('dwh.Load_Fact_PurchasePrice');
+  } catch (e) {
+    throw new Error(`Mapeo sincronizado, pero Fact_PurchasePrice no se recargó (${(e as Error).message}). Ejecuta dwh:incremental-load para recargarlo.`);
+  }
   return { items: plan.items.length, codes };
 }

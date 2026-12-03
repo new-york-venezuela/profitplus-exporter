@@ -25,7 +25,7 @@ describe('SQL pricing parity with lib/purchase-prices (current ERP)', async () =
     unitCode: r.unitCode, priceUsd: r.priceUsd, discardReason: r.reason as DwhPurchaseRow['discardReason'],
   }));
   const fromSql = buildDwhPriceResponse({
-    items: mapping.map(m => ({ nombre: m.nombre, categoria: m.categoria, unidad: m.unidad, nota: m.nota, precioFijoUsd: m.precioFijoUsd, gramosPorPieza: m.gramosPorPieza, unidadesPorPaquete: m.unidadesPorPaquete })),
+    items: mapping.map(m => ({ nombre: m.nombre, categoria: m.categoria, unidad: m.unidad, nota: m.nota, precioFijoUsd: m.precioFijoUsd, gramosPorPieza: m.gramosPorPieza, unidadesPorPaquete: m.unidadesPorPaquete, articleCount: m.coArtActual.length })),
     purchases, loadedAtUtc: null,
   });
   const fromTs = buildPriceTable({

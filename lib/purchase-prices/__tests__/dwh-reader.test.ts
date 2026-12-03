@@ -14,11 +14,11 @@ function fakePool(items: Record<string, unknown>[], purchases: Record<string, un
 describe('fetchDwhPriceInputs', () => {
   test('maps items and purchase rows, trims chars and turns DateKey into YYYY-MM-DD', async () => {
     const { pool, queries } = fakePool(
-      [{ Nombre: 'Harina', Categoria: 'Insumo', Unidad: 'KG', Nota: 'x', PrecioFijoUsd: null, GramosPorPieza: null, UnidadesPorPaquete: '100.00000' }],
+      [{ Nombre: 'Harina', Categoria: 'Insumo', Unidad: 'KG', Nota: 'x', PrecioFijoUsd: null, GramosPorPieza: null, UnidadesPorPaquete: '100.00000', ArticleCount: 2 }],
       [{ Nombre: 'Harina', DateKey: 20261115, Supplier: 'Prov B  ', InvoiceNumber: 'C   ', LineNumber: 2, ProductCode: '0001  ', Quantity: '100.00000', UnitCode: 'KG', PriceUsd: '0.700000', DiscardReason: null, LoadedAtUtc: new Date('2026-12-03T10:00:00Z') }],
     );
     const out = await fetchDwhPriceInputs(pool);
-    expect(out.items).toEqual([{ nombre: 'Harina', categoria: 'Insumo', unidad: 'KG', nota: 'x', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: 100 }]);
+    expect(out.items).toEqual([{ nombre: 'Harina', categoria: 'Insumo', unidad: 'KG', nota: 'x', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: 100, articleCount: 2 }]);
     expect(out.purchases).toEqual([{
       nombre: 'Harina', date: '2026-11-15', supplier: 'Prov B', docNum: 'C', renglon: 2, productCode: '0001',
       quantity: 100, unitCode: 'KG', priceUsd: 0.7, discardReason: null,
@@ -33,7 +33,7 @@ describe('fetchDwhPriceInputs', () => {
     const { pool } = fakePool([], []);
     expect(await fetchDwhPriceInputs(pool)).toEqual({ items: [], purchases: [], loadedAtUtc: null });
     const f = fakePool(
-      [{ Nombre: 'X', Categoria: 'Insumo', Unidad: 'KG', Nota: '', PrecioFijoUsd: null, GramosPorPieza: null, UnidadesPorPaquete: null }],
+      [{ Nombre: 'X', Categoria: 'Insumo', Unidad: 'KG', Nota: '', PrecioFijoUsd: null, GramosPorPieza: null, UnidadesPorPaquete: null, ArticleCount: 0 }],
       [{ Nombre: 'X', DateKey: 20261101, Supplier: null, InvoiceNumber: 'D', LineNumber: 1, ProductCode: 'A', Quantity: 1, UnitCode: 'KG', PriceUsd: null, DiscardReason: 'sin_tasa', LoadedAtUtc: new Date('2026-12-03T10:00:00Z') }],
     );
     const out = await fetchDwhPriceInputs(f.pool);

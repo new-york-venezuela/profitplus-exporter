@@ -12,7 +12,7 @@ const detail = {
   suppliers: [{ supplier: 'Prov A', purchases: 4, avgUsd: 1.75, lastUsd: 1.82, lastDate: '2026-11-24' }],
   series: [{ date: '2026-11-24', supplier: 'Prov A', priceUsd: 1.82, quantity: 100 }],
 };
-const base = { categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: '', lastSupplier: 'P', lastDoc: 'D', lastArticle: 'A', avgCount: 2, diffPct: 0.1, lastPerPieceUsd: null, avgPerPieceUsd: null, detail: null };
+const base = { categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: '', lastSupplier: 'P', lastDoc: 'D', lastArticle: 'A', avgCount: 2, diffPct: 0.1, lastPerPieceUsd: null, avgPerPieceUsd: null, motivo: null, detail: null };
 const payload = {
   rows: [
     { ...base, nombre: 'Azucar', lastPriceUsd: 1.82, lastDate: '2026-11-24', avgPriceUsd: 1.65, detail },

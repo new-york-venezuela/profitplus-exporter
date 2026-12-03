@@ -77,7 +77,7 @@ BEGIN
     ;WITH Lines AS (
         SELECT it.ItemKey, it.Unidad, a.ProductCode,
                RTRIM(r.doc_num) AS InvoiceNumber, r.reng_num AS LineNumber, RTRIM(r.co_uni) AS UnitCode,
-               RTRIM(f.co_mone) AS CoMone, CONVERT(int, FORMAT(f.fec_emis, 'yyyyMMdd')) AS DateKey, CAST(f.fec_emis AS date) AS EmisDate,
+               RTRIM(f.co_mone) AS CoMone, CONVERT(int, CONVERT(char(8), f.fec_emis, 112)) AS DateKey, CAST(f.fec_emis AS date) AS EmisDate,
                r.cost_unit, r.cost_unit_om, r.total_art AS Quantity, sup.SupplierKey
         FROM dim.Dim_PurchaseItem it
         INNER JOIN dim.Dim_PurchaseItemArticle a ON a.ItemKey = it.ItemKey

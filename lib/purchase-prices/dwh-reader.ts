@@ -16,8 +16,9 @@ export async function fetchDwhPriceInputs(pool: sql.ConnectionPool): Promise<{
   loadedAtUtc: string | null;
 }> {
   const items = await pool.request().query(`
-    SELECT Nombre, Categoria, Unidad, Nota, PrecioFijoUsd, GramosPorPieza, UnidadesPorPaquete
-    FROM dim.Dim_PurchaseItem ORDER BY SortOrder`);
+    SELECT it.Nombre, it.Categoria, it.Unidad, it.Nota, it.PrecioFijoUsd, it.GramosPorPieza, it.UnidadesPorPaquete,
+           (SELECT COUNT(*) FROM dim.Dim_PurchaseItemArticle a WHERE a.ItemKey = it.ItemKey) AS ArticleCount
+    FROM dim.Dim_PurchaseItem it ORDER BY it.SortOrder`);
   const purchases = await pool.request().query(`
     SELECT it.Nombre, f.DateKey, RTRIM(s.SupplierName) AS Supplier, RTRIM(f.InvoiceNumber) AS InvoiceNumber, f.LineNumber,
            RTRIM(f.ProductCode) AS ProductCode, f.Quantity, RTRIM(f.UnitCode) AS UnitCode, f.PriceUsd, f.DiscardReason, f.LoadedAtUtc
@@ -42,7 +43,7 @@ export async function fetchDwhPriceInputs(pool: sql.ConnectionPool): Promise<{
     items: items.recordset.map(r => ({
       nombre: str(r.Nombre), categoria: str(r.Categoria) as DwhItem['categoria'], unidad: str(r.Unidad) as DwhItem['unidad'],
       nota: str(r.Nota), precioFijoUsd: numOrNull(r.PrecioFijoUsd), gramosPorPieza: numOrNull(r.GramosPorPieza),
-      unidadesPorPaquete: numOrNull(r.UnidadesPorPaquete),
+      unidadesPorPaquete: numOrNull(r.UnidadesPorPaquete), articleCount: Number(r.ArticleCount ?? 0),
     })),
     purchases: rows,
     loadedAtUtc: loaded ? (loaded as Date).toISOString() : null,

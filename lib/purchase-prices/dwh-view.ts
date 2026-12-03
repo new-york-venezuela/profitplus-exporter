@@ -11,6 +11,8 @@ export interface DwhItem {
   precioFijoUsd: number | null;
   gramosPorPieza: number | null;
   unidadesPorPaquete: number | null;
+  /** How many current-ERP article codes the mapping lists for this item. */
+  articleCount: number;
 }
 
 export interface DwhPurchaseRow {
@@ -27,7 +29,11 @@ export interface DwhPurchaseRow {
   discardReason: 'unidad' | 'moneda' | 'sin_tasa' | 'atipica' | null;
 }
 
-export interface DwhPriceRow extends PriceRow { detail: ItemDetail | null }
+export interface DwhPriceRow extends PriceRow {
+  detail: ItemDetail | null;
+  /** Why a sin_compras item has no price; null for priced and fixed items. */
+  motivo: string | null;
+}
 export interface DwhPriceResponse {
   rows: DwhPriceRow[];
   descartados: PriceTable['descartados'];
@@ -39,6 +45,7 @@ function emptyRow(item: DwhItem): DwhPriceRow {
     nombre: item.nombre, categoria: item.categoria, unidad: item.unidad, estado: 'sin_compras', fuente: null, nota: item.nota,
     lastPriceUsd: null, lastDate: null, lastSupplier: null, lastDoc: null, lastArticle: null,
     avgPriceUsd: null, avgCount: 0, diffPct: null, lastPerPieceUsd: null, avgPerPieceUsd: null, detail: null,
+    motivo: null,
   };
 }
 
@@ -76,7 +83,10 @@ export function buildDwhPriceResponse(input: { items: DwhItem[]; purchases: DwhP
     }
 
     const last = lastPurchase(accepted);
-    if (!last) continue;
+    if (!last) {
+      row.motivo = item.articleCount === 0 ? 'Sin artículo mapeado' : own.some(p => p.discardReason) ? 'Todas las líneas descartadas' : 'Sin compras registradas';
+      continue;
+    }
     const avg = windowAverage(accepted, last);
     Object.assign(row, {
       estado: 'ok', fuente: 'actual',

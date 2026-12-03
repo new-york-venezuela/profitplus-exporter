@@ -4,7 +4,7 @@ import { buildDwhPriceResponse, type DwhItem, type DwhPurchaseRow } from '../dwh
 import type { MappingRow, PurchaseLine } from '../types';
 
 const item = (o: Partial<DwhItem> & Pick<DwhItem, 'nombre'>): DwhItem => ({
-  categoria: 'Insumo', unidad: 'KG', nota: '', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: null, ...o,
+  categoria: 'Insumo', unidad: 'KG', nota: '', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: null, articleCount: 1, ...o,
 });
 const buy = (o: Partial<DwhPurchaseRow> & Pick<DwhPurchaseRow, 'nombre' | 'date' | 'priceUsd'>): DwhPurchaseRow => ({
   supplier: 'Prov A', docNum: 'D1', renglon: 1, productCode: '0001', quantity: 10, unitCode: 'KG', discardReason: null, ...o,
@@ -45,6 +45,18 @@ describe('buildDwhPriceResponse', () => {
       lastDoc: 'C', lastArticle: '0001', avgPriceUsd: expected.avgPriceUsd, avgCount: expected.avgCount, diffPct: expected.diffPct,
     });
     expect(got.detail!.frequency.purchases).toBe(3);
+  });
+
+  test('sin_compras says why: no mapped article, everything discarded, or simply nothing bought', () => {
+    const res = build([item({ nombre: 'A', articleCount: 0 }), item({ nombre: 'B' }), item({ nombre: 'C' })], [
+      buy({ nombre: 'B', date: '2026-11-01', priceUsd: null, discardReason: 'unidad' }),
+    ]);
+    expect(res.rows.map(r => r.motivo)).toEqual(['Sin artículo mapeado', 'Todas las líneas descartadas', 'Sin compras registradas']);
+  });
+
+  test('priced and fixed items have no motivo', () => {
+    const res = build([item({ nombre: 'X' }), item({ nombre: 'Agua', precioFijoUsd: 0.5 })], [buy({ nombre: 'X', date: '2026-11-01', priceUsd: 1 })]);
+    expect(res.rows.map(r => r.motivo)).toEqual([null, null]);
   });
 
   test('same-day purchases: the later document number wins', () => {

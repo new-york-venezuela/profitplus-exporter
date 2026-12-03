@@ -24,11 +24,13 @@ describe('planMappingSync', () => {
 });
 
 // Records what the sync sends, in order, without a database.
-function fakePool(failOn?: string) {
+function fakePool(failOn?: string, failLoad = false) {
   const log: { sql: string; inputs: Record<string, unknown> }[] = [];
+  const confs: unknown[] = [];
   let events: string[] = [];
   let nextKey = 100;
-  const request = () => {
+  const request = (conf?: unknown) => {
+    confs.push(conf);
     const inputs: Record<string, unknown> = {};
     const req = {
       input(name: string, _t: unknown, value?: unknown) { inputs[name] = value ?? _t; return req; },
@@ -37,7 +39,7 @@ function fakePool(failOn?: string) {
         if (failOn && text.includes(failOn)) throw new Error('boom');
         return { recordset: [{ ItemKey: nextKey++ }] };
       },
-      async execute(name: string) { log.push({ sql: `EXEC ${name}`, inputs: {} }); return { recordset: [] }; },
+      async execute(name: string) { log.push({ sql: `EXEC ${name}`, inputs: {} }); if (failLoad) throw new Error('Timeout: Request failed to complete in 15000ms'); return { recordset: [] }; },
     };
     return req;
   };
@@ -45,7 +47,7 @@ function fakePool(failOn?: string) {
     async begin() { events.push('begin'); }, async commit() { events.push('commit'); }, async rollback() { events.push('rollback'); },
     request,
   };
-  return { pool: { transaction: () => tx, request } as never, log, events: () => events };
+  return { pool: { transaction: () => tx, request } as never, log, confs, events: () => events };
 }
 
 const plan: SyncPlan = {
@@ -81,6 +83,18 @@ describe('syncMappingToDwh', () => {
     await expect(syncMappingToDwh(f.pool, plan)).rejects.toThrow('boom');
     expect(f.events()).toEqual(['begin', 'rollback']);
     expect(f.log.some(l => l.sql.startsWith('EXEC'))).toBe(false);
+  });
+
+  test('the reload gets a long request timeout, since it scans every purchase line', async () => {
+    const f = fakePool();
+    await syncMappingToDwh(f.pool, plan);
+    expect(f.confs[f.confs.length - 1]).toEqual({ requestTimeout: 600_000 });
+  });
+
+  test('a failed reload says the mapping WAS synced and the fact was not refreshed', async () => {
+    const f = fakePool(undefined, true);
+    await expect(syncMappingToDwh(f.pool, plan)).rejects.toThrow(/Mapeo sincronizado[\s\S]*Fact_PurchasePrice no se recargó[\s\S]*Timeout/);
+    expect(f.events()).toEqual(['begin', 'commit']);
   });
 
   test('an empty plan deletes every item', async () => {

@@ -11,6 +11,10 @@ const qty = (v: number) => (v >= 100 ? Math.round(v).toLocaleString('es-VE') : v
 const COLORS = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#475569'];
 const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'cross', 'star', 'wye', 'circle'] as const;
 
+export function purchaseTooltipText(p: { date: string; supplier: string; priceUsd: number; quantity: number }, unidad: string): string {
+  return `${p.date} · ${p.supplier} · ${usd(p.priceUsd)} · ${qty(p.quantity)} ${unidad}`;
+}
+
 const dayNumber = (key: string) => Date.parse(`${key}T00:00:00Z`);
 
 export function ItemDetailPanel({ row }: { row: DwhPriceRow }) {
@@ -21,7 +25,7 @@ export function ItemDetailPanel({ row }: { row: DwhPriceRow }) {
       {row.nota ? <p className="text-xs text-gray-600">{row.nota}</p> : null}
     </>
   );
-  if (!d) return <div className="space-y-1 p-3">{notes}</div>;
+  if (!d) return <div className="space-y-1 p-3">{row.motivo ? <p className="text-xs text-gray-600">{row.motivo}</p> : null}{notes}</div>;
 
   const { frequency: f, stability: s } = d;
   const supplierNames = d.suppliers.map(x => x.supplier);
@@ -44,7 +48,12 @@ export function ItemDetailPanel({ row }: { row: DwhPriceRow }) {
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={(t: number) => new Date(t).toISOString().slice(0, 10)} tick={{ fontSize: 11 }} />
             <YAxis dataKey="priceUsd" type="number" domain={['auto', 'auto']} tickFormatter={(v: number) => usd(v)} tick={{ fontSize: 11 }} width={56} />
-            <Tooltip formatter={(v: unknown) => (typeof v === 'number' ? usd(v) : String(v))} labelFormatter={() => ''} />
+            <Tooltip
+              content={({ active, payload }) => {
+                const p = active ? (payload?.[0]?.payload as { date: string; supplier: string; priceUsd: number; quantity: number } | undefined) : undefined;
+                return p ? <div className="rounded border border-gray-300 bg-white px-2 py-1 text-xs shadow">{purchaseTooltipText(p, row.unidad)}</div> : null;
+              }}
+            />
             <Legend />
             {supplierNames.map((name, i) => (
               <Scatter

@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
       const today = new Date().toISOString().slice(0, 10);
       const workbook = buildPriceWorkbook({
         rows: data.rows,
-        sinCompras: data.rows.filter(r => r.estado === 'sin_compras').map(r => ({ nombre: r.nombre, motivo: 'Sin compras registradas' })),
+        sinCompras: data.rows.filter(r => r.estado === 'sin_compras').map(r => ({ nombre: r.nombre, motivo: r.motivo ?? 'Sin compras registradas' })),
         descartados: data.descartados,
         candidatos: [],
       }, { includeCandidatos: false });

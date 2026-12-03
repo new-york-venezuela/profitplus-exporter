@@ -7,7 +7,8 @@ let access: { ok: true; session: { sub: string } } | { ok: false; response: Next
   response: NextResponse.json({ error: 'No autorizado' }, { status: 401 }),
 };
 let inputs: unknown = {
-  items: [{ nombre: 'Azucar', categoria: 'Insumo', unidad: 'KG', nota: '', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: null }],
+  items: [{ nombre: 'Azucar', categoria: 'Insumo', unidad: 'KG', nota: '', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: null, articleCount: 1 },
+    { nombre: 'Sal', categoria: 'Insumo', unidad: 'KG', nota: '', precioFijoUsd: null, gramosPorPieza: null, unidadesPorPaquete: null, articleCount: 0 }],
   purchases: [
     { nombre: 'Azucar', date: '2026-11-24', supplier: 'P', docNum: 'D1', renglon: 1, productCode: 'A1', quantity: 10, unitCode: 'KG', priceUsd: 1.8, discardReason: null },
     { nombre: 'Azucar', date: '2026-11-25', supplier: 'P', docNum: 'D2', renglon: 1, productCode: 'A1', quantity: 1, unitCode: 'SAC', priceUsd: null, discardReason: 'unidad' },
@@ -64,6 +65,7 @@ describe('GET /api/dwh/precios-insumos', () => {
     expect(res.headers.get('Content-Disposition')).toContain('precios-insumos-');
     const wb = XLSX.read(new Uint8Array(await res.arrayBuffer()), { type: 'array' });
     expect(wb.SheetNames).toEqual(['Precios', 'Sin compras', 'Descartados']);
+    expect(XLSX.utils.sheet_to_json(wb.Sheets['Sin compras'])).toEqual([{ Nombre: 'Sal', Motivo: 'Sin artículo mapeado' }]);
   });
   test('a failing read is captured and answered as { error } with 500', async () => {
     access = { ok: true, session: { sub: '1' } };

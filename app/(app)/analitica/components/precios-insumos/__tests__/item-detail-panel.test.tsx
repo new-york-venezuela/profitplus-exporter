@@ -2,12 +2,12 @@ import { screen } from '../../../../../../test/dom-setup';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from '@testing-library/react';
 import type { DwhPriceRow } from '@/lib/purchase-prices/dwh-view';
-import { ItemDetailPanel } from '../item-detail-panel';
+import { ItemDetailPanel, purchaseTooltipText } from '../item-detail-panel';
 
 const row = (over: Partial<DwhPriceRow> = {}): DwhPriceRow => ({
   nombre: 'Azucar', categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: 'Revisar proveedor',
   lastPriceUsd: 1.82, lastDate: '2026-11-24', lastSupplier: 'Prov A', lastDoc: 'D1', lastArticle: 'A1',
-  avgPriceUsd: 1.7, avgCount: 3, diffPct: 0.07, lastPerPieceUsd: null, avgPerPieceUsd: null,
+  avgPriceUsd: 1.7, avgCount: 3, diffPct: 0.07, lastPerPieceUsd: null, avgPerPieceUsd: null, motivo: null,
   detail: {
     frequency: { purchases: 12, medianGapDays: 9, avgQtyPerPurchase: 380, qtyPerDay: 42 },
     stability: { minUsd: 1.6, maxUsd: 1.9, cv: 0.043 },
@@ -25,7 +25,20 @@ const row = (over: Partial<DwhPriceRow> = {}): DwhPriceRow => ({
 
 afterEach(cleanup);
 
+describe('purchaseTooltipText', () => {
+  test('names the date, supplier, price and quantity, never an epoch number', () => {
+    const text = purchaseTooltipText({ date: '2026-11-24', supplier: 'Prov A', priceUsd: 1.82, quantity: 400 }, 'KG');
+    expect(text).toBe('2026-11-24 · Prov A · $1.82 · 400 KG');
+    expect(text).not.toMatch(/\d{10,}/);
+  });
+});
+
 describe('ItemDetailPanel', () => {
+  test('an item without purchases explains why', () => {
+    render(<ItemDetailPanel row={row({ detail: null, estado: 'sin_compras', motivo: 'Todas las líneas descartadas', nota: '' })} />);
+    expect(screen.getByText('Todas las líneas descartadas')).toBeTruthy();
+  });
+
   test('shows purchase frequency and price stability', () => {
     render(<ItemDetailPanel row={row()} />);
     expect(screen.getByText(/12 compras en 12 meses/)).toBeTruthy();
