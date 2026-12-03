@@ -77,3 +77,8 @@ data/*
 !data/.gitkeep
 
 tmp
+
+# Purchase prices: the list and the reviewed mapping are committed; generated files are not
+!data/purchase-prices/
+data/purchase-prices/*.xlsx
+data/purchase-prices/*.draft.csv
