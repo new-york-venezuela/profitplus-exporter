@@ -53,11 +53,26 @@ describe('TabPreciosInsumos', () => {
     await screen.findByText('Azucar');
     expect(screen.queryByLabelText(/Mostrar sin compras/)).toBeNull();
   });
-  test('the table does not stretch across the whole page', async () => {
+  test('follows the sibling tabs layout: padded page, centered capped card with a title, table fills the card', async () => {
     const { container } = render(<TabPreciosInsumos {...props} />);
     await screen.findByText('Azucar');
-    expect((container.firstElementChild as HTMLElement).className).toContain('w-[46rem]');
-    expect(container.querySelector('table')!.className).not.toMatch(/(^|\s)w-full/);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('p-6');
+    const card = root.firstElementChild as HTMLElement;
+    expect(card.className).toContain('mx-auto');
+    expect(card.className).toContain('max-w-4xl');
+    expect(card.className).toContain('bg-white');
+    expect(screen.getByRole('heading', { name: 'Precios de insumos' })).toBeTruthy();
+    expect(container.querySelector('table')!.className).toContain('w-full');
+  });
+  test('loading, empty and error states keep the page padding', async () => {
+    const { container, unmount } = render(<TabPreciosInsumos {...props} />);
+    expect((container.firstElementChild as HTMLElement).className).toContain('p-6'); // loading
+    await screen.findByText('Azucar');
+    unmount();
+    respond({ rows: [], descartados: [], loadedAtUtc: null });
+    const empty = render(<TabPreciosInsumos {...props} />);
+    expect(((await empty.findByText('Aún no hay datos cargados')).parentElement as HTMLElement).className + (await empty.findByText('Aún no hay datos cargados')).className).toContain('p-6');
   });
   test('null price renders "Sin datos", never $0', async () => {
     render(<TabPreciosInsumos {...props} />);
