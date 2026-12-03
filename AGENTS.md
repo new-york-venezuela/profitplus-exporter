@@ -88,6 +88,7 @@ lib/
   customer-mapping/dwh.ts  — restate loads (runs the full `INCREMENTAL_LOAD` batch from lib/dwh/incremental-load-sql.ts, same as `dwh:incremental-load` minus recipe-cost snapshots), seller and route/frequency verification against the DWH
   cxc/                     — CxC retenciones: retentions.ts (pure rules: expected 75% of IVA, split, monthsLate, DSO), retention-overview.ts + clientes-rows.ts (pure assembly for /api/dwh/cxc), reconcile.ts; see "CxC retenciones"
   statements/              — AR statement PDF: types.ts, build-statement.ts (pure: sign mapping, USD rate, aging), repo.ts (ERP reads, read-only), render-pdf.ts (pdfkit), generate.ts, batch.ts (CLI loop), access.ts (hasStatementsAccess/requireStatementsAccess); see "Estados de cuenta"
+  purchase-prices/         — "Precios de insumos": rules.ts (pure pricing), rates.ts, build.ts (PriceTable), mapping.ts (+ draft.ts), erp-reader.ts, load.ts, workbook.ts, legacy-pool.ts (CLI only); see "Precios de insumos"
   credit-terms/            — csv.ts (reader of data/credit-terms/2026-10.csv), plan.ts (pure), erp.ts (pApi* gateway), apply.ts (apply/rollback), report.ts; see "Credit terms"
   dwh/cutover.ts           — MIGRATION_CUTOVER_DATE (2026-03-28), customerKindInYear(): patrimonio / nuevo derived from Dim_Customer.RegisteredDate, never stored
   clientes/scope.ts, cobertura-sql.ts — Clientes tab: group/route scope (decided by the CURRENT Dim_Customer row) and the cobertura query (last invoice, period activity, route, group, visit frequency)
@@ -548,6 +549,15 @@ Per-customer AR statement PDF (open `saDocumentoVenta` documents with `saldo <> 
 - PDF library: `pdfkit` is loaded with a lazy bare `require('pdfkit')` inside `render-pdf.ts` (resolved from the module, never the cwd; the ESM entry breaks under `next start` on Bun) and is listed in `serverExternalPackages` in `next.config.ts`. A subprocess test in `render-pdf.test.ts` (`bun --no-install`) pins cwd-independent loading; keep it passing.
 - Optional logo: `public/statement-logo.png`, used when present.
 - Integration test (`bun run test:statements-erp`, reads the live ERP, excluded from `test`/`test:unit`).
+
+## Precios de insumos (Analítica tab + CLI)
+
+USD price per raw material / packaging item from real purchases: last purchase vs the 2-month average, for the list in `data/purchase-prices/lista.txt` mapped to ERP article codes by the reviewed `data/purchase-prices/mapping.csv` (a code that does not exist in the ERP is an error, never skipped). Spec: `docs/superpowers/specs/2026-12-03-purchase-prices-design.md`; plan: `docs/superpowers/plans/2026-12-03-purchase-prices.md`.
+
+- **Reads the ERPs directly (`saFacturaCompra`/`saFacturaCompraReng`), read-only, not the DWH.** The tab (`GET /api/precios-insumos`, gated on `'dwh'`, outside `app/api/dwh/*` because it reads raw ERP tables) uses the current ERP only; `bun run purchase-prices:export` is the only code that connects to the legacy ERP (`LEGACY_DB_*`) and writes the full workbook (Precios / Sin compras / Descartados / Candidatos). `bun run purchase-prices:draft-mapping` proposes a mapping from the list by name matching (review every non-exact match).
+- **`cost_unit` is always BSD, even on USD invoices; `cost_unit_om` is the original currency.** USD invoice price = `cost_unit_om`; BSD invoices carry `tasa = 1`, so price = `cost_unit` / USD `saTasa.tasa_v` on the latest date on or before `fec_emis` (own ERP's table, then the other's). `BS` invoices and legacy invoices before 2021-10-01 are "Sin datos".
+- A missing price is `null` = "Sin datos", never `$0`. Lines are kept only when `co_uni` equals the mapping's `unidad`; lines worth under 0.25 USD and prices more than 5x off the item's median (3+ lines) are discarded and listed. Any current purchase wins over legacy for that item; average = quantity-weighted over the 60 days ending at the item's last purchase.
+- `bun run test:purchase-prices-erp` (read-only, excluded from `test`/`test:unit`) checks known invoices against the live ERP.
 
 ## Pricing (`/pricing`)
 
