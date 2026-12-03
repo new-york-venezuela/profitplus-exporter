@@ -2,7 +2,7 @@
 // Excluded from `test`/`test:unit`: bun run test:purchase-prices-sql
 import { afterAll, describe, expect, test } from 'bun:test';
 import { getPool } from '@/lib/db/mssql';
-import { priceSynthetic, type CoreItem, type CoreLine } from './purchase-prices-core-sql';
+import { priceSynthetic, stockSynthetic, type CoreItem, type CoreLine } from './purchase-prices-core-sql';
 
 const items: CoreItem[] = [
   { unidad: 'KG', codes: ['A1', 'A2'] },
@@ -79,5 +79,36 @@ describe('Load_Fact_PurchasePrice core SQL', async () => {
   test('supplier key is resolved when known and NULL when not', async () => {
     const rows = await price([line({ doc: 'S1', coProv: 'P1' }), line({ doc: 'S2', coProv: 'XX' })], [{ code: 'P1', key: 7 }]);
     expect(rows.map(r => r.supplierKey)).toEqual([7, null]);
+  });
+
+  describe('stock block', () => {
+    const warehouses = [{ code: '14', name: 'Materia Prima' }, { code: '10', name: 'Empaque' }, { code: '13', name: 'Gastos' }];
+    const units = [{ coArt: 'A1', unit: 'KG' }, { coArt: 'A2', unit: 'UNID' }, { coArt: 'U1', unit: 'UNID' }];
+    const stock = (rows: { coArt: string; coAlma: string; stock: number; tipo?: string }[]) =>
+      stockSynthetic(pool, { items, warehouses, primaryUnits: units, stock: rows });
+
+    test('keeps only raw material (14) and packaging (10) warehouses, actual stock, non-zero', async () => {
+      const rows = await stock([
+        { coArt: 'A1', coAlma: '14', stock: 1891 },
+        { coArt: 'A1', coAlma: '13', stock: 216 },            // Gastos: out
+        { coArt: 'A1', coAlma: '10', stock: 0 },              // zero: out
+        { coArt: 'U1', coAlma: '10', stock: 500 },
+        { coArt: 'A1', coAlma: '14', stock: 7, tipo: 'LLE' }, // not actual stock: out
+      ]);
+      expect(rows.map(r => [r.itemKey, r.productCode, r.warehouseCode, r.stock])).toEqual([[1, 'A1', '14', 1891], [3, 'U1', '10', 500]]);
+    });
+
+    test('carries the warehouse name and the article primary unit', async () => {
+      const rows = await stock([{ coArt: 'A2', coAlma: '14', stock: 12 }]);
+      expect(rows[0]).toMatchObject({ warehouseName: 'Materia Prima', unitCode: 'UNID', stock: 12 });
+    });
+
+    test('unmapped and fixed-price articles have no stock rows', async () => {
+      expect(await stock([{ coArt: 'ZZ', coAlma: '14', stock: 5 }, { coArt: 'F1', coAlma: '14', stock: 5 }])).toEqual([]);
+    });
+
+    test('article codes match ignoring case', async () => {
+      expect((await stock([{ coArt: 'a1', coAlma: '14', stock: 3 }])).length).toBe(1);
+    });
   });
 });

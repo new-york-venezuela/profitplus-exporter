@@ -78,3 +78,13 @@ Nombres de columnas y de índices, el tamaño del gráfico, y el orden por defec
 
 - Dos implementaciones de las reglas (SQL y TypeScript): mitigado con la prueba de paridad; hay que mantenerla verde.
 - La pestaña muestra datos de la última carga; si la carga no corre, los datos envejecen (la fecha de carga se ve en pantalla).
+
+## Adición (2026-12-03): inventario por insumo
+
+Pedido del usuario: mostrar cuánto hay en inventario de cada insumo. Decisión del usuario: **solo almacenes de materia prima y empaque** (`14` Materia Prima Depósito Urbina y `10` Material Empaque Palo Verde); el `13` (Gastos/Administrativos) queda fuera.
+
+- **Datos:** `fact.Fact_PurchaseItemStock` (ItemKey, ProductCode, WarehouseCode, WarehouseName, UnitCode, Stock), refresco completo dentro de `dwh.Load_Fact_PurchasePrice` (misma transacción). Fuente: `Ncake_a.dbo.saStockAlmacen` con `tipo = 'ACT'` y `stock <> 0`, solo los almacenes `14` y `10`, solo los códigos mapeados. `UnitCode` = unidad principal del artículo (`saArtUnidad.uni_principal = 1`), que es la unidad en que el ERP guarda el stock. Los códigos de almacén viven en el SQL de la migración (cambiarlos = nueva migración); decisión mía por simplicidad.
+- **Unidad:** el stock se muestra en la unidad del ERP, sin convertir. Si difiere de la unidad del precio (hoy 7 códigos: crema de leche, esencia de vainilla, fresa entera, mantequilla, Nescafé, pimienta molida), se muestra con su propia unidad (p. ej. "12 UNID") y no se calcula cobertura. Dos códigos de un mismo insumo con unidades distintas no se suman: total "Sin datos".
+- **Sin filas de stock:** un insumo con artículo mapeado y sin stock en esos almacenes muestra 0 (hay cero ahí); un insumo sin artículo mapeado muestra "Sin datos".
+- **Pestaña:** columna "Inventario" (cantidad y unidad). Fila expandida: detalle por almacén y "Cobertura: ~N días" = inventario / cantidad comprada por día (solo con unidad coincidente y consumo estimado; si no, "Sin datos").
+- **Excel:** la exportación del DWH agrega las columnas Inventario y Unidad inventario a la hoja Precios (el Excel completo por línea de comandos no cambia).

@@ -17,11 +17,15 @@ export interface CoreRow {
   quantity: number; unitCode: string; priceUsd: number | null; reason: string | null;
 }
 
-export function coreSql(): string {
+export function coreSql(block: 'CORE' | 'STOCK' = 'CORE'): string {
   const text = readFileSync(MIGRATION, 'utf8');
-  const m = text.match(/-- BEGIN CORE\n([\s\S]*?)-- END CORE/);
-  if (!m) throw new Error('CORE markers not found in 0049');
+  const m = text.match(new RegExp(`-- BEGIN ${block}\\n([\\s\\S]*?)-- END ${block}`));
+  if (!m) throw new Error(`${block} markers not found in 0049`);
   return m[1]
+    .replace(/\bfact\.Fact_PurchaseItemStock\b/g, '#Fact_PurchaseItemStock')
+    .replace(/\bNcake_a\.dbo\.saStockAlmacen\b/g, '#saStockAlmacen')
+    .replace(/\bNcake_a\.dbo\.saAlmacen\b/g, '#saAlmacen')
+    .replace(/\bNcake_a\.dbo\.saArtUnidad\b/g, '#saArtUnidad')
     .replace(/\bfact\.Fact_PurchasePrice\b/g, '#Fact_PurchasePrice')
     .replace(/\bdim\.Dim_PurchaseItemArticle\b/g, '#Dim_PurchaseItemArticle')
     .replace(/\bdim\.Dim_PurchaseItem\b/g, '#Dim_PurchaseItem')
@@ -40,6 +44,11 @@ CREATE TABLE #saFacturaCompra (doc_num char(20) COLLATE SQL_Latin1_General_CP1_C
   co_mone char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, fec_emis smalldatetime, anulado bit NULL);
 CREATE TABLE #saFacturaCompraReng (doc_num char(20) COLLATE SQL_Latin1_General_CP1_CI_AS, reng_num int, co_art char(30) COLLATE SQL_Latin1_General_CP1_CI_AS,
   co_uni char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, cost_unit decimal(18,5), cost_unit_om decimal(18,5) NULL, total_art decimal(18,5));
+CREATE TABLE #saStockAlmacen (co_alma char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, co_art char(30) COLLATE SQL_Latin1_General_CP1_CI_AS,
+  tipo char(4) COLLATE SQL_Latin1_General_CP1_CI_AS, stock decimal(18,5));
+CREATE TABLE #saAlmacen (co_alma char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, des_alma varchar(60) COLLATE SQL_Latin1_General_CP1_CI_AS);
+CREATE TABLE #saArtUnidad (co_art char(30) COLLATE SQL_Latin1_General_CP1_CI_AS, co_uni char(6) COLLATE SQL_Latin1_General_CP1_CI_AS, uni_principal bit);
+CREATE TABLE #Fact_PurchaseItemStock (ItemKey int, ProductCode char(30), WarehouseCode varchar(6), WarehouseName varchar(60), UnitCode varchar(6), Stock decimal(18,5));
 CREATE TABLE #Fact_PurchasePrice (ItemKey int, DateKey int, SupplierKey int NULL, InvoiceNumber char(20), LineNumber int, ProductCode char(30),
   Quantity decimal(18,5), UnitCode varchar(6), PriceUsd decimal(18,6) NULL, DiscardReason varchar(10) NULL);
 `;
@@ -104,4 +113,36 @@ export function priceReal(pool: sql.ConnectionPool, items: CoreItem[]): Promise<
       INSERT INTO #saFacturaCompraReng SELECT doc_num, reng_num, co_art, co_uni, cost_unit, cost_unit_om, total_art FROM dbo.saFacturaCompraReng;`);
   };
   return run(pool, seed, itemsSql(items));
+}
+
+export interface StockRow { itemKey: number; productCode: string; warehouseCode: string; warehouseName: string; unitCode: string; stock: number }
+
+/** Synthetic scenario for the stock block. */
+export async function stockSynthetic(
+  pool: sql.ConnectionPool,
+  input: {
+    items: CoreItem[];
+    stock: { coArt: string; coAlma: string; stock: number; tipo?: string }[];
+    warehouses: { code: string; name: string }[];
+    primaryUnits: { coArt: string; unit: string }[];
+  },
+): Promise<StockRow[]> {
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    await new sql.Request(tx).batch(DDL);
+    await new sql.Request(tx).batch([
+      itemsSql(input.items),
+      ...input.warehouses.map(w => `INSERT INTO #saAlmacen VALUES (${q(w.code)}, ${q(w.name)});`),
+      ...input.primaryUnits.map(u => `INSERT INTO #saArtUnidad VALUES (${q(u.coArt)}, ${q(u.unit)}, 1);`),
+      ...input.stock.map(s => `INSERT INTO #saStockAlmacen VALUES (${q(s.coAlma)}, ${q(s.coArt)}, ${q(s.tipo ?? 'ACT')}, ${s.stock});`),
+    ].join('\n'));
+    await new sql.Request(tx).batch(coreSql('STOCK'));
+    const rows = (await new sql.Request(tx).query(
+      `SELECT ItemKey AS itemKey, RTRIM(ProductCode) AS productCode, WarehouseCode AS warehouseCode, WarehouseName AS warehouseName,
+              UnitCode AS unitCode, Stock AS stock FROM #Fact_PurchaseItemStock ORDER BY ItemKey, ProductCode, WarehouseCode`)).recordset;
+    return rows.map(r => ({ ...r, stock: Number(r.stock) }));
+  } finally {
+    await tx.rollback();
+  }
 }
