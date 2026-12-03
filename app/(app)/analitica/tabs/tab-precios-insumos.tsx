@@ -79,7 +79,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
 
   return (
     <div className="p-6">
-      <section aria-labelledby="precios-insumos-title" className="mx-auto max-w-4xl space-y-3 rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
+      <section aria-labelledby="precios-insumos-title" className="mx-auto max-w-7xl space-y-3 rounded-lg border border-gray-300 bg-white p-4 shadow-sm">
         <div>
           <h2 id="precios-insumos-title" className="text-sm font-bold text-gray-900">Precios de insumos</h2>
           <p className="text-xs text-gray-500">
@@ -107,7 +107,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
         </div>
         <table className="w-full table-fixed text-sm">
           <colgroup>
-            <col className="w-8" /><col /><col className="w-16" /><col className="w-24" /><col className="w-28" /><col className="w-32" /><col className="w-20" />
+            <col className="w-8" /><col /><col className="w-20" /><col className="w-32" /><col className="w-36" /><col className="w-40" /><col className="w-24" />
           </colgroup>
           <thead>
             <tr className="border-b border-gray-200">

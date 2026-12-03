@@ -60,7 +60,7 @@ describe('TabPreciosInsumos', () => {
     expect(root.className).toContain('p-6');
     const card = root.firstElementChild as HTMLElement;
     expect(card.className).toContain('mx-auto');
-    expect(card.className).toContain('max-w-4xl');
+    expect(card.className).toContain('max-w-7xl');
     expect(card.className).toContain('bg-white');
     expect(screen.getByRole('heading', { name: 'Precios de insumos' })).toBeTruthy();
     expect(container.querySelector('table')!.className).toContain('w-full');
