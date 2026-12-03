@@ -1,4 +1,4 @@
-// Read-only: runs the real body of dwh.Load_Fact_PurchasePrice (migrations/dwh/0049) on temp-table copies, rolled back.
+// Read-only: runs the real body of dwh.Load_Fact_PurchasePrice (migrations/dwh/0050) on temp-table copies, rolled back.
 // Excluded from `test`/`test:unit`: bun run test:purchase-prices-sql
 import { afterAll, describe, expect, test } from 'bun:test';
 import { getPool } from '@/lib/db/mssql';

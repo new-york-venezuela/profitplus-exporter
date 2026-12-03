@@ -62,24 +62,6 @@ BEGIN
 END
 GO
 
--- Inventory of each item in the raw-material (14) and packaging (10) warehouses, in the article's own principal unit
--- (the unit the ERP stores stock in, saArtUnidad.uni_principal = 1). Full refresh together with Fact_PurchasePrice.
-IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Fact_PurchaseItemStock' AND schema_id = SCHEMA_ID('fact'))
-BEGIN
-    CREATE TABLE fact.Fact_PurchaseItemStock (
-        ItemKey       int            NOT NULL,
-        ProductCode   char(30)       NOT NULL,
-        WarehouseCode varchar(6)     NOT NULL,
-        WarehouseName varchar(60)    NOT NULL,
-        UnitCode      varchar(6)     NOT NULL,
-        Stock         decimal(18,5)  NOT NULL,
-        LoadedAtUtc   datetime2(3)   NOT NULL DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT PK_Fact_PurchaseItemStock PRIMARY KEY (ItemKey, ProductCode, WarehouseCode),
-        CONSTRAINT FK_Fact_PurchaseItemStock_Item FOREIGN KEY (ItemKey) REFERENCES dim.Dim_PurchaseItem(ItemKey) ON DELETE CASCADE
-    );
-END
-GO
-
 -- Full idempotent refresh (no watermark). The block between the CORE markers is executed verbatim by the parity
 -- test against temp-table copies of the dim/fact tables, so keep every table it reads schema-qualified as below.
 CREATE OR ALTER PROCEDURE dwh.Load_Fact_PurchasePrice
@@ -90,7 +72,6 @@ BEGIN
 
     BEGIN TRANSACTION;
     DELETE FROM fact.Fact_PurchasePrice;
-    DELETE FROM fact.Fact_PurchaseItemStock;
 
     -- BEGIN CORE
     ;WITH Lines AS (
@@ -145,21 +126,6 @@ BEGIN
     FROM Priced p
     WHERE p.BaseReason IS NOT NULL OR p.PriceUsd IS NULL OR p.PriceUsd * p.Quantity < 0.25;
     -- END CORE
-
-    -- BEGIN STOCK
-    -- Warehouses counted as inventory: 14 = Materia Prima (Deposito Urbina), 10 = Material Empaque Palo Verde.
-    -- Changing the list means a new migration.
-    INSERT INTO fact.Fact_PurchaseItemStock (ItemKey, ProductCode, WarehouseCode, WarehouseName, UnitCode, Stock)
-    SELECT a.ItemKey, a.ProductCode, RTRIM(s.co_alma), ISNULL(RTRIM(w.des_alma), RTRIM(s.co_alma)),
-           ISNULL((SELECT TOP 1 RTRIM(au.co_uni) FROM Ncake_a.dbo.saArtUnidad au
-                   WHERE RTRIM(au.co_art) = RTRIM(s.co_art) AND au.uni_principal = 1), ''),
-           s.stock
-    FROM dim.Dim_PurchaseItem it
-    INNER JOIN dim.Dim_PurchaseItemArticle a ON a.ItemKey = it.ItemKey
-    INNER JOIN Ncake_a.dbo.saStockAlmacen s ON RTRIM(s.co_art) COLLATE SQL_Latin1_General_CP1_CI_AS = RTRIM(a.ProductCode)
-    LEFT JOIN Ncake_a.dbo.saAlmacen w ON RTRIM(w.co_alma) = RTRIM(s.co_alma)
-    WHERE it.PrecioFijoUsd IS NULL AND RTRIM(s.tipo) = 'ACT' AND s.stock <> 0 AND RTRIM(s.co_alma) IN ('14', '10');
-    -- END STOCK
 
     COMMIT TRANSACTION;
 END

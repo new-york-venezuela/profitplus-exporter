@@ -1,10 +1,10 @@
-// Test support: runs the CORE block of migrations/dwh/0049_purchase_prices.sql (the body of
+// Test support: runs the CORE block of migrations/dwh/0050_purchase_item_stock.sql (the body of
 // dwh.Load_Fact_PurchasePrice) against TEMP-TABLE copies of every table it reads, inside a rolled-back transaction.
 // Needs no CREATE permission, writes nothing outside tempdb, and tests the migration's real SQL text.
 import { readFileSync } from 'node:fs';
 import sql from 'mssql';
 
-const MIGRATION = 'migrations/dwh/0049_purchase_prices.sql';
+const MIGRATION = 'migrations/dwh/0050_purchase_item_stock.sql'; // latest version of the proc (CORE + STOCK blocks)
 
 export interface CoreItem { unidad: string; precioFijoUsd?: number | null; codes: string[] }
 export interface CoreLine {
@@ -20,7 +20,7 @@ export interface CoreRow {
 export function coreSql(block: 'CORE' | 'STOCK' = 'CORE'): string {
   const text = readFileSync(MIGRATION, 'utf8');
   const m = text.match(new RegExp(`-- BEGIN ${block}\\n([\\s\\S]*?)-- END ${block}`));
-  if (!m) throw new Error(`${block} markers not found in 0049`);
+  if (!m) throw new Error(`${block} markers not found in 0050`);
   return m[1]
     .replace(/\bfact\.Fact_PurchaseItemStock\b/g, '#Fact_PurchaseItemStock')
     .replace(/\bNcake_a\.dbo\.saStockAlmacen\b/g, '#saStockAlmacen')

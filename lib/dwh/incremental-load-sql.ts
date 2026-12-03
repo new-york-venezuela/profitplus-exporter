@@ -24,7 +24,7 @@ EXEC dwh.Load_Fact_Collections;
 EXEC dwh.Load_Fact_Invoice_Retention;
 EXEC dwh.Load_Fact_CashMovements;
 EXEC dwh.Load_Fact_Purchases;
--- Isolated: a failure (or a DWH where migration 0049 is not applied yet) must not stop the rest of the load.
+-- Isolated: a failure (or a DWH where migration 0049/0050 is not applied yet) must not stop the rest of the load.
 BEGIN TRY
     EXEC dwh.Load_Fact_PurchasePrice;
 END TRY
