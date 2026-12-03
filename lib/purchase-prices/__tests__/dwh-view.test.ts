@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { buildPriceTable } from '../build';
-import { buildDwhPriceResponse, type DwhItem, type DwhPurchaseRow } from '../dwh-view';
+import { buildDwhPriceResponse, type DwhItem, type DwhPurchaseRow, type DwhStockRow } from '../dwh-view';
 import type { MappingRow, PurchaseLine } from '../types';
 
 const item = (o: Partial<DwhItem> & Pick<DwhItem, 'nombre'>): DwhItem => ({
@@ -9,8 +9,11 @@ const item = (o: Partial<DwhItem> & Pick<DwhItem, 'nombre'>): DwhItem => ({
 const buy = (o: Partial<DwhPurchaseRow> & Pick<DwhPurchaseRow, 'nombre' | 'date' | 'priceUsd'>): DwhPurchaseRow => ({
   supplier: 'Prov A', docNum: 'D1', renglon: 1, productCode: '0001', quantity: 10, unitCode: 'KG', discardReason: null, ...o,
 });
-const build = (items: DwhItem[], purchases: DwhPurchaseRow[], loadedAtUtc: string | null = '2026-12-03T10:00:00.000Z') =>
-  buildDwhPriceResponse({ items, purchases, loadedAtUtc });
+const build = (items: DwhItem[], purchases: DwhPurchaseRow[], loadedAtUtc: string | null = '2026-12-03T10:00:00.000Z', stock: DwhStockRow[] = []) =>
+  buildDwhPriceResponse({ items, purchases, loadedAtUtc, stock });
+const inv = (o: Partial<DwhStockRow> & Pick<DwhStockRow, 'nombre' | 'stock'>): DwhStockRow => ({
+  productCode: '0001', warehouseCode: '14', warehouseName: 'Materia Prima', unitCode: 'KG', ...o,
+});
 
 describe('buildDwhPriceResponse', () => {
   test('empty inputs: no rows, no load date', () => {
@@ -92,5 +95,44 @@ describe('buildDwhPriceResponse', () => {
     const res = build([item({ nombre: 'B' }), item({ nombre: 'A' })], []);
     expect(res.rows.map(r => r.nombre)).toEqual(['B', 'A']);
     expect(res.loadedAtUtc).toBe('2026-12-03T10:00:00.000Z');
+  });
+
+  describe('inventory', () => {
+    test('sums the warehouses and codes of an item that share its unit, keeping the per-warehouse detail', () => {
+      const r = build([item({ nombre: 'Harina' })], [], null, [
+        inv({ nombre: 'Harina', stock: 1000 }),
+        inv({ nombre: 'Harina', stock: 250, productCode: '0002', warehouseCode: '10', warehouseName: 'Empaque' }),
+      ]).rows[0];
+      expect(r.stock).toMatchObject({ total: 1250, unit: 'KG', sameUnit: true, coverageDays: null });
+      expect(r.stock!.byWarehouse).toEqual([{ warehouse: 'Materia Prima', stock: 1000, unit: 'KG' }, { warehouse: 'Empaque', stock: 250, unit: 'KG' }]);
+    });
+
+    test('stock in another unit than the price unit is shown as is, flagged, with no coverage', () => {
+      const r = build([item({ nombre: 'Mantequilla' })], [], null, [inv({ nombre: 'Mantequilla', stock: 12, unitCode: 'UNID' })]).rows[0];
+      expect(r.stock).toMatchObject({ total: 12, unit: 'UNID', sameUnit: false, coverageDays: null });
+    });
+
+    test('two codes with different units are not added together', () => {
+      const r = build([item({ nombre: 'X' })], [], null, [inv({ nombre: 'X', stock: 5 }), inv({ nombre: 'X', stock: 7, productCode: '0002', unitCode: 'UNID' })]).rows[0];
+      expect(r.stock).toMatchObject({ total: null, unit: null, sameUnit: false });
+      expect(r.stock!.byWarehouse.length).toBe(2);
+    });
+
+    test('a mapped item with no stock rows has zero in those warehouses; coverage is then 0 days', () => {
+      const buys = [buy({ nombre: 'X', date: '2026-10-01', priceUsd: 1, quantity: 30 }), buy({ nombre: 'X', date: '2026-10-11', priceUsd: 1, quantity: 50, docNum: 'D2' })];
+      const r = build([item({ nombre: 'X' })], buys).rows[0];
+      expect(r.stock).toMatchObject({ total: 0, unit: 'KG', sameUnit: true, byWarehouse: [], coverageDays: 0 });
+    });
+
+    test('coverage is stock over the quantity bought per day', () => {
+      const buys = [buy({ nombre: 'X', date: '2026-10-01', priceUsd: 1, quantity: 30 }), buy({ nombre: 'X', date: '2026-10-11', priceUsd: 1, quantity: 50, docNum: 'D2' })];
+      const r = build([item({ nombre: 'X' })], buys, null, [inv({ nombre: 'X', stock: 30 })]).rows[0];
+      expect(r.stock!.coverageDays).toBeCloseTo(10); // 3 per day
+    });
+
+    test('no mapped article, or a fixed price: no inventory figure at all', () => {
+      const res = build([item({ nombre: 'A', articleCount: 0 }), item({ nombre: 'Agua', precioFijoUsd: 0.5 })], []);
+      expect(res.rows.map(r => r.stock)).toEqual([null, null]);
+    });
   });
 });

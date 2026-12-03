@@ -1,5 +1,5 @@
 import type sql from 'mssql';
-import type { DwhItem, DwhPurchaseRow } from './dwh-view';
+import type { DwhItem, DwhPurchaseRow, DwhStockRow } from './dwh-view';
 
 const str = (v: unknown) => String(v ?? '').trim();
 const numOrNull = (v: unknown) => (v == null ? null : Number(v));
@@ -13,6 +13,7 @@ function dateFromKey(key: unknown): string {
 export async function fetchDwhPriceInputs(pool: sql.ConnectionPool): Promise<{
   items: DwhItem[];
   purchases: DwhPurchaseRow[];
+  stock: DwhStockRow[];
   loadedAtUtc: string | null;
 }> {
   const items = await pool.request().query(`
@@ -26,6 +27,12 @@ export async function fetchDwhPriceInputs(pool: sql.ConnectionPool): Promise<{
     INNER JOIN dim.Dim_PurchaseItem it ON it.ItemKey = f.ItemKey
     LEFT JOIN dim.Dim_Supplier s ON s.SupplierKey = f.SupplierKey
     ORDER BY it.SortOrder, f.DateKey, f.InvoiceNumber, f.LineNumber`);
+  const stock = await pool.request().query(`
+    SELECT it.Nombre, RTRIM(k.ProductCode) AS ProductCode, RTRIM(k.WarehouseCode) AS WarehouseCode, RTRIM(k.WarehouseName) AS WarehouseName,
+           RTRIM(k.UnitCode) AS UnitCode, k.Stock
+    FROM fact.Fact_PurchaseItemStock k
+    INNER JOIN dim.Dim_PurchaseItem it ON it.ItemKey = k.ItemKey
+    ORDER BY it.SortOrder, k.WarehouseCode, k.ProductCode`);
 
   let loaded: Date | null = null;
   const rows: DwhPurchaseRow[] = purchases.recordset.map(r => {
@@ -46,6 +53,10 @@ export async function fetchDwhPriceInputs(pool: sql.ConnectionPool): Promise<{
       unidadesPorPaquete: numOrNull(r.UnidadesPorPaquete), articleCount: Number(r.ArticleCount ?? 0),
     })),
     purchases: rows,
+    stock: stock.recordset.map(r => ({
+      nombre: str(r.Nombre), productCode: str(r.ProductCode), warehouseCode: str(r.WarehouseCode), warehouseName: str(r.WarehouseName),
+      unitCode: str(r.UnitCode), stock: Number(r.Stock),
+    })),
     loadedAtUtc: loaded ? (loaded as Date).toISOString() : null,
   };
 }

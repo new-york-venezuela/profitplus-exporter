@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { fetchDwhPriceInputs } from '../dwh-reader';
 
 // Fake pool answering the two reads in order: items, then purchase rows.
-function fakePool(items: Record<string, unknown>[], purchases: Record<string, unknown>[]) {
-  const answers = [items, purchases];
+function fakePool(items: Record<string, unknown>[], purchases: Record<string, unknown>[], stock: Record<string, unknown>[] = []) {
+  const answers = [items, purchases, stock];
   const queries: string[] = [];
   return {
     pool: { request: () => ({ query: async (q: string) => { queries.push(q); return { recordset: answers.shift() ?? [] }; } }) } as never,
@@ -31,12 +31,19 @@ describe('fetchDwhPriceInputs', () => {
 
   test('null price and null supplier stay null; an empty DWH has no load date', async () => {
     const { pool } = fakePool([], []);
-    expect(await fetchDwhPriceInputs(pool)).toEqual({ items: [], purchases: [], loadedAtUtc: null });
+    expect(await fetchDwhPriceInputs(pool)).toEqual({ items: [], purchases: [], stock: [], loadedAtUtc: null });
     const f = fakePool(
       [{ Nombre: 'X', Categoria: 'Insumo', Unidad: 'KG', Nota: '', PrecioFijoUsd: null, GramosPorPieza: null, UnidadesPorPaquete: null, ArticleCount: 0 }],
       [{ Nombre: 'X', DateKey: 20261101, Supplier: null, InvoiceNumber: 'D', LineNumber: 1, ProductCode: 'A', Quantity: 1, UnitCode: 'KG', PriceUsd: null, DiscardReason: 'sin_tasa', LoadedAtUtc: new Date('2026-12-03T10:00:00Z') }],
     );
     const out = await fetchDwhPriceInputs(f.pool);
     expect(out.purchases[0]).toMatchObject({ supplier: null, priceUsd: null, discardReason: 'sin_tasa' });
+  });
+
+  test('reads the inventory rows with trimmed codes and numeric stock', async () => {
+    const { pool, queries } = fakePool([], [], [{ Nombre: 'Harina', ProductCode: '0001  ', WarehouseCode: '14', WarehouseName: 'Materia Prima', UnitCode: 'KG', Stock: '1891.00000' }]);
+    const out = await fetchDwhPriceInputs(pool);
+    expect(out.stock).toEqual([{ nombre: 'Harina', productCode: '0001', warehouseCode: '14', warehouseName: 'Materia Prima', unitCode: 'KG', stock: 1891 }]);
+    expect(queries[2]).toContain('fact.Fact_PurchaseItemStock');
   });
 });
