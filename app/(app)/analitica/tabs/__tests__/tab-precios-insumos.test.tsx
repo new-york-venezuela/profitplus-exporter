@@ -6,24 +6,37 @@ import userEvent from '@testing-library/user-event';
 mock.module('posthog-js', () => ({ default: { capture: () => {} } }));
 const { default: TabPreciosInsumos } = await import('../tab-precios-insumos');
 
-const base = { categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: '', lastSupplier: 'P', lastDoc: 'D', lastArticle: 'A', avgCount: 2, diffPct: 0.1, lastPerPieceUsd: null, avgPerPieceUsd: null };
+const detail = {
+  frequency: { purchases: 4, medianGapDays: 10, avgQtyPerPurchase: 100, qtyPerDay: 8 },
+  stability: { minUsd: 1.6, maxUsd: 1.9, cv: 0.05 },
+  suppliers: [{ supplier: 'Prov A', purchases: 4, avgUsd: 1.75, lastUsd: 1.82, lastDate: '2026-11-24' }],
+  series: [{ date: '2026-11-24', supplier: 'Prov A', priceUsd: 1.82, quantity: 100 }],
+};
+const base = { categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: '', lastSupplier: 'P', lastDoc: 'D', lastArticle: 'A', avgCount: 2, diffPct: 0.1, lastPerPieceUsd: null, avgPerPieceUsd: null, detail: null };
 const payload = {
   rows: [
-    { ...base, nombre: 'Azucar', lastPriceUsd: 1.82, lastDate: '2026-11-24', avgPriceUsd: 1.65 },
+    { ...base, nombre: 'Azucar', lastPriceUsd: 1.82, lastDate: '2026-11-24', avgPriceUsd: 1.65, detail },
     { ...base, nombre: 'Oregano', estado: 'sin_compras', fuente: null, lastPriceUsd: null, lastDate: null, avgPriceUsd: null, diffPct: null, avgCount: 0 },
     { ...base, nombre: 'Agua', estado: 'fijo', fuente: 'fijo', lastPriceUsd: 0.5, lastDate: null, avgPriceUsd: null, diffPct: null, avgCount: 0 },
-    { ...base, nombre: 'Bolsa 4 granos', categoria: 'Empaque', unidad: 'UNID', lastPriceUsd: 0.14, lastDate: '2026-07-21', avgPriceUsd: 0.14, diffPct: 0 },
+    { ...base, nombre: 'Bolsa 4 granos', categoria: 'Empaque', unidad: 'UNID', lastPriceUsd: 0.14, lastDate: '2026-07-21', avgPriceUsd: 0.14, diffPct: 0, detail },
   ],
-  sinCompras: [], descartados: [], candidatos: [],
+  descartados: [],
+  loadedAtUtc: '2026-12-03T10:00:00.000Z',
 };
 const props = { dateRange: '30d', currency: 'usd', granularity: 'month', returnsBasis: 'devolucion' } as const;
+const respond = (body: unknown, ok = true) => {
+  globalThis.fetch = mock(async () => ({ ok, status: ok ? 200 : 500, json: async () => body }) as unknown as Response) as unknown as typeof fetch;
+};
 
-beforeEach(() => {
-  globalThis.fetch = mock(async () => ({ ok: true, status: 200, json: async () => payload }) as unknown as Response) as unknown as typeof fetch;
-});
+beforeEach(() => respond(payload));
 afterEach(cleanup);
 
 describe('TabPreciosInsumos', () => {
+  test('reads the DWH route', async () => {
+    render(<TabPreciosInsumos {...props} />);
+    await screen.findByText('Azucar');
+    expect((globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]).toBe('/api/dwh/precios-insumos');
+  });
   test('null price renders "Sin datos", never $0', async () => {
     render(<TabPreciosInsumos {...props} />);
     const row = (await screen.findByText('Oregano')).closest('tr')!;
@@ -32,8 +45,13 @@ describe('TabPreciosInsumos', () => {
   });
   test('fixed estimate shows a Fijo badge', async () => {
     render(<TabPreciosInsumos {...props} />);
-    const row = (await screen.findByText('Agua')).closest('tr')!;
-    expect(row.textContent).toContain('Fijo');
+    expect((await screen.findByText('Agua')).closest('tr')!.textContent).toContain('Fijo');
+  });
+  test('compact table: five columns plus the expander, no horizontal scroll container', async () => {
+    const { container } = render(<TabPreciosInsumos {...props} />);
+    await screen.findByText('Azucar');
+    expect(container.querySelectorAll('thead th').length).toBe(6);
+    expect(container.innerHTML).not.toContain('overflow-x-auto');
   });
   test('categoria filter hides other rows', async () => {
     render(<TabPreciosInsumos {...props} />);
@@ -49,9 +67,36 @@ describe('TabPreciosInsumos', () => {
     await waitFor(() => expect(screen.queryByText('Azucar')).toBeNull());
     expect(screen.getByText('Oregano')).toBeTruthy();
   });
-  test('export link points at the xlsx format', async () => {
+  test('export link points at the DWH xlsx format', async () => {
     render(<TabPreciosInsumos {...props} />);
     await screen.findByText('Azucar');
-    expect(screen.getByText('Exportar a Excel').getAttribute('href')).toBe('/api/precios-insumos?format=xlsx');
+    expect(screen.getByText('Exportar a Excel').getAttribute('href')).toBe('/api/dwh/precios-insumos?format=xlsx');
+  });
+  test('shows the date of the last load', async () => {
+    render(<TabPreciosInsumos {...props} />);
+    expect(await screen.findByText(/Datos cargados el 2026-12-03/)).toBeTruthy();
+  });
+  test('expanding a row mounts its detail, collapsing removes it, several can be open', async () => {
+    render(<TabPreciosInsumos {...props} />);
+    const a = await screen.findByRole('button', { name: 'Ver detalle de Azucar' });
+    expect(a.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('table', { name: 'Compras por proveedor' })).toBeNull();
+    await userEvent.click(a);
+    expect(a.getAttribute('aria-expanded')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Ver detalle de Bolsa 4 granos' }));
+    expect(screen.getAllByRole('table', { name: 'Compras por proveedor' }).length).toBe(2);
+    await userEvent.click(a);
+    expect(screen.getAllByRole('table', { name: 'Compras por proveedor' }).length).toBe(1);
+  });
+  test('an empty DWH says nothing has been loaded yet, without an alert', async () => {
+    respond({ rows: [], descartados: [], loadedAtUtc: null });
+    render(<TabPreciosInsumos {...props} />);
+    expect(await screen.findByText('Aún no hay datos cargados')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  test('a failed request shows the error', async () => {
+    respond({ error: 'Error al cargar precios de insumos' }, false);
+    render(<TabPreciosInsumos {...props} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Error al cargar precios de insumos');
   });
 });
