@@ -115,8 +115,17 @@ describe('lastPurchase', () => {
   test('latest date wins', () => {
     expect(lastPurchase([priced({ fecEmis: '2026-10-01', docNum: 'a' }), priced({ fecEmis: '2026-11-01', docNum: 'b' })])?.docNum).toBe('b');
   });
-  test('same date: higher renglon wins', () => {
-    expect(lastPurchase([priced({ renglon: 2, docNum: 'x' }), priced({ renglon: 5, docNum: 'y' })])?.docNum).toBe('y');
+  test('same date and document: higher renglon wins', () => {
+    expect(lastPurchase([priced({ renglon: 2, docNum: 'x' }), priced({ renglon: 5, docNum: 'x' })])?.renglon).toBe(5);
+  });
+  test('same date and renglon on different documents: higher docNum wins, whatever the input order', () => {
+    const a = priced({ docNum: '003100', renglon: 1 });
+    const b = priced({ docNum: '003101', renglon: 1 });
+    expect(lastPurchase([a, b])?.docNum).toBe('003101');
+    expect(lastPurchase([b, a])?.docNum).toBe('003101');
+  });
+  test('document number outranks renglon on the same date', () => {
+    expect(lastPurchase([priced({ docNum: '003100', renglon: 5 }), priced({ docNum: '003101', renglon: 1 })])?.docNum).toBe('003101');
   });
   test('empty is null', () => {
     expect(lastPurchase([])).toBeNull();

@@ -28,6 +28,15 @@ describe('validateMapping', () => {
     expect(errs).toHaveLength(1);
     expect(errs[0]).toContain('999');
   });
+  test('code comparison ignores case and padding, like the builder', () => {
+    expect(validateMapping([{ ...base, coArtActual: [' 0000084 '] }], { actual: new Set(['0000084']), legacy: new Set() })).toHaveLength(0);
+    expect(validateMapping([{ ...base, coArtLegacy: ['ab1'] }], { actual: new Set(), legacy: new Set(['AB1']) })).toHaveLength(0);
+  });
+  test('a code Excel stripped zeros from gets a hint', () => {
+    const errs = validateMapping([{ ...base, coArtActual: ['84'] }], known);
+    expect(errs).toHaveLength(1);
+    expect(errs[0]).toContain('0000084');
+  });
   test('row with no codes, no fixed price and no SIN COMPRAS note is an error', () => {
     expect(validateMapping([base], known)).toHaveLength(1);
     expect(validateMapping([{ ...base, nota: 'SIN COMPRAS' }], known)).toHaveLength(0);

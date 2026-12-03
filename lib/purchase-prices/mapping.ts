@@ -69,10 +69,22 @@ export function parseMappingCsv(input: string): MappingRow[] {
 
 /** Human-readable problems; an empty array means the mapping is usable. Unknown codes are errors, never skipped. */
 export function validateMapping(rows: MappingRow[], known: { actual: Set<string>; legacy: Set<string> }): string[] {
+  // Same normalization as build.ts (trim + lowercase), so validation and matching never disagree.
+  const norm = (c: string) => c.trim().toLowerCase();
+  const index = (set: Set<string>) => new Map([...set].map(c => [norm(c), c]));
+  const idx = { actual: index(known.actual), legacy: index(known.legacy) };
+  const unpadded = (c: string) => norm(c).replace(/^0+/, '');
+  const check = (nombre: string, label: string, code: string, map: Map<string, string>): string | null => {
+    if (map.has(norm(code))) return null;
+    // Excel strips leading zeros from numeric-looking codes: suggest the real code when it is unambiguous.
+    const hits = [...map.values()].filter(k => unpadded(k) === unpadded(code));
+    const hint = hits.length === 1 ? ` (¿quiso decir ${hits[0]}?)` : '';
+    return `"${nombre}": código ${label} desconocido ${code}${hint}`;
+  };
   const errors: string[] = [];
   for (const r of rows) {
-    for (const c of r.coArtActual) if (!known.actual.has(c.trim())) errors.push(`"${r.nombre}": código actual desconocido ${c}`);
-    for (const c of r.coArtLegacy) if (!known.legacy.has(c.trim())) errors.push(`"${r.nombre}": código legacy desconocido ${c}`);
+    for (const c of r.coArtActual) { const e = check(r.nombre, 'actual', c, idx.actual); if (e) errors.push(e); }
+    for (const c of r.coArtLegacy) { const e = check(r.nombre, 'legacy', c, idx.legacy); if (e) errors.push(e); }
     const empty = r.coArtActual.length + r.coArtLegacy.length === 0;
     if (empty && r.precioFijoUsd == null && !/SIN COMPRAS/i.test(r.nota)) {
       errors.push(`"${r.nombre}": sin artículos, sin precio fijo y sin nota "SIN COMPRAS"`);

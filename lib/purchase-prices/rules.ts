@@ -69,10 +69,17 @@ export function chooseSource(accepted: PricedLine[]): Source | null {
   return null;
 }
 
+/** Date, then document number (renglon restarts at 1 in every document), then renglon. */
+function isLater(a: PricedLine, b: PricedLine): boolean {
+  if (a.fecEmis !== b.fecEmis) return a.fecEmis > b.fecEmis;
+  if (a.docNum !== b.docNum) return a.docNum > b.docNum;
+  return a.renglon > b.renglon;
+}
+
 export function lastPurchase(lines: PricedLine[]): PricedLine | null {
   let best: PricedLine | null = null;
   for (const l of lines) {
-    if (!best || l.fecEmis > best.fecEmis || (l.fecEmis === best.fecEmis && l.renglon > best.renglon)) best = l;
+    if (!best || isLater(l, best)) best = l;
   }
   return best;
 }
