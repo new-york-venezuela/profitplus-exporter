@@ -20,7 +20,7 @@
 - Unit filter: only lines whose `co_uni` equals the mapping `unidad` (`KG`|`LTS`|`UNID`).
 - Source choice per item: any accepted current line → current only; else legacy; else "Sin compras".
 - Average = quantity-weighted over the 60 days ending at the item's last purchase date (inclusive).
-- Stray lines: quantity ≤ 1 on non-`UNID` items, or USD price > 5× above/below the item's median → discarded and listed.
+- Stray lines: line total (price × quantity) under 0.25 USD, or USD price > 5× above/below the item's median → discarded and listed.
 - Agua: `precio_fijo_usd` = 0.5 (USD per kg, assumed). Harina integral is not in the mapping.
 - `char` columns are `RTRIM`med in SQL; user-controlled values use `.input()`.
 - API route lives at `app/api/precios-insumos/route.ts`, gated with `requireDwhAccess`; the tab's page gate already is `'dwh'`.

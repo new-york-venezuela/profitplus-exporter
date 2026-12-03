@@ -72,12 +72,16 @@ describe('filterLines', () => {
     expect(r.accepted).toHaveLength(0);
     expect(r.discarded[0].reason).toBe('unidad');
   });
-  test('quantity 1 on a KG item is atipica', () => {
-    const r = filterLines([...normal, line({ docNum: 'X', quantity: 1 })], 'KG', rate1000);
+  test('line worth under 0.25 USD is atipica (stray charge line)', () => {
+    const r = filterLines([...normal, line({ docNum: 'X', quantity: 1, costUnitBsd: 20 })], 'KG', rate1000);
     expect(r.discarded.map(d => [d.line.docNum, d.reason])).toEqual([['X', 'atipica']]);
   });
-  test('quantity 1 on a UNID item is kept', () => {
-    const r = filterLines([line({ coUni: 'UNID', quantity: 1 })], 'UNID', rate1000);
+  test('small genuine quantity at a real price is kept', () => {
+    const r = filterLines([line({ docNum: 'P', quantity: 0.43, costUnitBsd: 35000 })], 'KG', rate1000);
+    expect(r.accepted.map(l => l.docNum)).toEqual(['P']);
+  });
+  test('quantity 1 UNID line at a real price is kept', () => {
+    const r = filterLines([line({ coUni: 'UNID', quantity: 1, costUnitBsd: 1000 })], 'UNID', rate1000);
     expect(r.accepted).toHaveLength(1);
   });
   test('price far above 5x the median is atipica', () => {

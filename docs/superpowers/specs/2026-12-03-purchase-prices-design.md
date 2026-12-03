@@ -60,8 +60,10 @@ For each mapped ERP article line (non-voided invoice, `anulado = 0`, `reng_num` 
      Rate lookup uses the ERP the invoice belongs to, then falls back to the other ERP's `saTasa`
      (builder's call; needed for legacy BSD invoices after 2026-03-13). No rate → price `null` = "Sin datos".
    - `BS` invoices and legacy invoices before 2021-10-01 → "Sin datos" (reason `moneda/fecha`).
-3. **Stray lines.** Discard (reason `atípica`) lines with quantity ≤ 1 on non-UNID items, and any line
-   whose USD price is more than 5× above or below the median of the item's accepted lines. Always listed.
+3. **Stray lines.** Discard (reason `atípica`) lines worth under 0.25 USD (price × quantity: stray charge lines
+   under a real article are worth cents, while small real purchases such as 0.43 kg of pecorino are not), and any
+   line whose USD price is more than 5× above or below the median of the item's priced lines (needs 3+ lines).
+   Always listed.
 4. **Source choice per lista item.** Resolve all mapped current articles together. If at least one accepted
    current line exists, use current only. Otherwise use legacy. Otherwise "Sin compras".
 5. **Last price** = the accepted line with the latest `fec_emis` (ties → highest `reng_num`).

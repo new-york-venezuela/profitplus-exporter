@@ -5,6 +5,8 @@ const USD_CODES = new Set(['USD', 'US$']);
 const REDENOMINATION_KEY = '2021-10-01';
 const WINDOW_DAYS = 60;
 const OUTLIER_FACTOR = 5;
+/** Stray charge lines under a real article are worth cents (e.g. 0.01 Bs x 1); real purchases are not. */
+const MIN_LINE_TOTAL_USD = 0.25;
 
 export function priceLineUsd(
   line: PurchaseLine,
@@ -44,7 +46,7 @@ export function filterLines(
       discarded.push({ line, reason: priced.reason });
       continue;
     }
-    if (unidad !== 'UNID' && line.quantity <= 1) {
+    if (priced.priceUsd * line.quantity < MIN_LINE_TOTAL_USD) {
       discarded.push({ line, reason: 'atipica' });
       continue;
     }
