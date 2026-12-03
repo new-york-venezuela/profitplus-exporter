@@ -21,6 +21,15 @@ describe('buildPriceWorkbook', () => {
   test('four sheets in order', () => {
     expect(wb.SheetNames).toEqual(['Precios', 'Sin compras', 'Descartados', 'Candidatos']);
   });
+  test('inventory columns appear only for the DWH export', () => {
+    const withStock = { ...table, rows: [{ ...table.rows[0], stock: { total: 350, unit: 'KG', sameUnit: true, byWarehouse: [], coverageDays: null } }, { ...table.rows[1], stock: null }] } as unknown as PriceTable;
+    const on = XLSX.read(buildPriceWorkbook(withStock, { includeStock: true }), { type: 'buffer' });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(on.Sheets['Precios']);
+    expect(rows[0]).toMatchObject({ Inventario: 350, 'Unidad inventario': 'KG' });
+    expect(rows[1]).toMatchObject({ Inventario: 'Sin datos' });
+    const off = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets['Precios']);
+    expect(Object.keys(off[0])).not.toContain('Inventario');
+  });
   test('the DWH export leaves the Candidatos sheet out', () => {
     const slim = XLSX.read(buildPriceWorkbook(table, { includeCandidatos: false }), { type: 'buffer' });
     expect(slim.SheetNames).toEqual(['Precios', 'Sin compras', 'Descartados']);

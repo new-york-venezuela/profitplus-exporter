@@ -12,7 +12,7 @@ const detail = {
   suppliers: [{ supplier: 'Prov A', purchases: 4, avgUsd: 1.75, lastUsd: 1.82, lastDate: '2026-11-24' }],
   series: [{ date: '2026-11-24', supplier: 'Prov A', priceUsd: 1.82, quantity: 100 }],
 };
-const base = { categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: '', lastSupplier: 'P', lastDoc: 'D', lastArticle: 'A', avgCount: 2, diffPct: 0.1, lastPerPieceUsd: null, avgPerPieceUsd: null, motivo: null, detail: null };
+const base = { categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: '', lastSupplier: 'P', lastDoc: 'D', lastArticle: 'A', avgCount: 2, diffPct: 0.1, lastPerPieceUsd: null, avgPerPieceUsd: null, motivo: null, detail: null, stock: { total: 350, unit: 'KG', sameUnit: true, byWarehouse: [], coverageDays: null } };
 const payload = {
   rows: [
     { ...base, nombre: 'Azucar', lastPriceUsd: 1.82, lastDate: '2026-11-24', avgPriceUsd: 1.65, detail },
@@ -88,9 +88,21 @@ describe('TabPreciosInsumos', () => {
   test('compact table: one row per item (date in its own column), no horizontal scroll container', async () => {
     const { container } = render(<TabPreciosInsumos {...props} />);
     await screen.findByText('Azucar');
-    expect(container.querySelectorAll('thead th').length).toBe(7);
+    expect(container.querySelectorAll('thead th').length).toBe(8);
     expect(screen.getByText('2026-11-24').closest('td')!.textContent).toBe('2026-11-24');
     expect(container.innerHTML).not.toContain('overflow-x-auto');
+  });
+  test('inventory column: quantity with its unit, the stock unit when it differs, Sin datos when unknown', async () => {
+    const rows = [
+      { ...payload.rows[0], stock: { total: 1891, unit: 'KG', sameUnit: true, byWarehouse: [], coverageDays: null } },
+      { ...payload.rows[3], stock: { total: 12, unit: 'UNID', sameUnit: false, byWarehouse: [], coverageDays: null } },
+      { ...payload.rows[2], stock: null },
+    ];
+    respond({ ...payload, rows });
+    render(<TabPreciosInsumos {...props} />);
+    expect((await screen.findByText('Azucar')).closest('tr')!.textContent).toMatch(/1[.,]891 KG/);
+    expect(screen.getByText('Bolsa 4 granos').closest('tr')!.textContent).toContain('12 UNID');
+    expect(screen.getByText('Agua').closest('tr')!.textContent).toContain('Sin datos');
   });
   test('a tiny negative difference reads 0.0%, never -0.0%', async () => {
     respond({ ...payload, rows: [{ ...payload.rows[0], diffPct: -0.0004 }] });

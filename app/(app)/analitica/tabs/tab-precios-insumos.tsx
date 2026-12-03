@@ -21,7 +21,9 @@ function Badge({ row }: { row: DwhPriceRow }) {
   return null;
 }
 
-const COLUMNS = 7;
+const COLUMNS = 8;
+const stockText = (st: DwhPriceRow['stock']) =>
+  st == null || st.total == null ? 'Sin datos' : `${st.total.toLocaleString('es-VE', { maximumFractionDigits: 1 })} ${st.unit}`;
 
 export default function TabPreciosInsumos(_props: TabComponentProps) {
   const [data, setData] = useState<DwhPriceResponse | null>(null);
@@ -107,7 +109,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
         </div>
         <table className="w-full table-fixed text-sm">
           <colgroup>
-            <col className="w-8" /><col /><col className="w-20" /><col className="w-32" /><col className="w-36" /><col className="w-40" /><col className="w-24" />
+            <col className="w-8" /><col /><col className="w-20" /><col className="w-32" /><col className="w-36" /><col className="w-40" /><col className="w-24" /><col className="w-36" />
           </colgroup>
           <thead>
             <tr className="border-b border-gray-200">
@@ -118,6 +120,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
               <th scope="col" className="px-2 py-2 text-left text-xs font-semibold uppercase text-gray-600">Fecha</th>
               {th('avgPriceUsd', 'Prom. 2 meses', 'right')}
               {th('diffPct', 'Dif.', 'right')}
+              <th scope="col" className="px-2 py-2 text-right text-xs font-semibold uppercase text-gray-600">Inventario</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -138,6 +141,7 @@ export default function TabPreciosInsumos(_props: TabComponentProps) {
                     <td className="px-2 py-2 text-xs tabular-nums text-gray-500">{r.lastDate ?? ''}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{noData(usd(r.avgPriceUsd))}{r.avgCount > 0 ? <span className="text-xs text-gray-400"> ({r.avgCount})</span> : null}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{noData(pct(r.diffPct))}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{noData(stockText(r.stock))}</td>
                   </tr>
                   {isOpen ? (
                     <tr id={panelId} className="bg-gray-50">

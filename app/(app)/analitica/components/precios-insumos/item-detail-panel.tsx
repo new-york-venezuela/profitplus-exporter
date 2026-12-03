@@ -17,6 +17,20 @@ export function purchaseTooltipText(p: { date: string; supplier: string; priceUs
 
 const dayNumber = (key: string) => Date.parse(`${key}T00:00:00Z`);
 
+function StockLines({ row }: { row: DwhPriceRow }) {
+  const st = row.stock;
+  const total = st?.total == null ? SIN_DATOS : `${qty(st.total)} ${st.unit}`;
+  const coverage = st?.coverageDays == null ? SIN_DATOS : `~${Math.round(st.coverageDays)} días`;
+  return (
+    <div className="space-y-0.5">
+      <p className="text-sm text-gray-800">Inventario: {total} · Cobertura: {coverage}</p>
+      {st && st.byWarehouse.length > 0 ? (
+        <p className="text-xs text-gray-600">{st.byWarehouse.map(w => `${w.warehouse} ${qty(w.stock)} ${w.unit}`).join(' · ')}</p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ItemDetailPanel({ row }: { row: DwhPriceRow }) {
   const d = row.detail;
   const notes = (
@@ -25,13 +39,14 @@ export function ItemDetailPanel({ row }: { row: DwhPriceRow }) {
       {row.nota ? <p className="text-xs text-gray-600">{row.nota}</p> : null}
     </>
   );
-  if (!d) return <div className="space-y-1 p-3">{row.motivo ? <p className="text-xs text-gray-600">{row.motivo}</p> : null}{notes}</div>;
+  if (!d) return <div className="space-y-1 p-3">{row.motivo ? <p className="text-xs text-gray-600">{row.motivo}</p> : null}<StockLines row={row} />{notes}</div>;
 
   const { frequency: f, stability: s } = d;
   const supplierNames = d.suppliers.map(x => x.supplier);
 
   return (
     <div className="space-y-3 p-3">
+      <StockLines row={row} />
       <p className="text-sm text-gray-800">
         {f.purchases} {f.purchases === 1 ? 'compra' : 'compras'} en 12 meses ·{' '}
         cada {f.medianGapDays == null ? SIN_DATOS : `${qty(f.medianGapDays)} días`} ·{' '}

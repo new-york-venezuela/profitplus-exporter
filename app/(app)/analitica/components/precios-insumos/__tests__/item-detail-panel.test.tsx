@@ -8,6 +8,7 @@ const row = (over: Partial<DwhPriceRow> = {}): DwhPriceRow => ({
   nombre: 'Azucar', categoria: 'Insumo', unidad: 'KG', estado: 'ok', fuente: 'actual', nota: 'Revisar proveedor',
   lastPriceUsd: 1.82, lastDate: '2026-11-24', lastSupplier: 'Prov A', lastDoc: 'D1', lastArticle: 'A1',
   avgPriceUsd: 1.7, avgCount: 3, diffPct: 0.07, lastPerPieceUsd: null, avgPerPieceUsd: null, motivo: null,
+  stock: { total: 420, unit: 'KG', sameUnit: true, byWarehouse: [{ warehouse: 'Materia Prima', stock: 400, unit: 'KG' }, { warehouse: 'Empaque', stock: 20, unit: 'KG' }], coverageDays: 10 },
   detail: {
     frequency: { purchases: 12, medianGapDays: 9, avgQtyPerPurchase: 380, qtyPerDay: 42 },
     stability: { minUsd: 1.6, maxUsd: 1.9, cv: 0.043 },
@@ -47,6 +48,27 @@ describe('ItemDetailPanel', () => {
     expect(screen.getByText(/42 KG por día/)).toBeTruthy();
     expect(screen.getByText(/\$1\.60/)).toBeTruthy();
     expect(screen.getByText(/±4\.3%/)).toBeTruthy();
+  });
+
+  test('shows the inventory per warehouse and the days of coverage', () => {
+    render(<ItemDetailPanel row={row()} />);
+    expect(screen.getByText(/Inventario: 420 KG/)).toBeTruthy();
+    expect(screen.getByText(/Materia Prima 400 KG/)).toBeTruthy();
+    expect(screen.getByText(/Empaque 20 KG/)).toBeTruthy();
+    expect(screen.getByText(/Cobertura: ~10 días/)).toBeTruthy();
+  });
+
+  test('coverage reads Sin datos when it cannot be computed; another stock unit is spelled out', () => {
+    const r = row();
+    r.stock = { total: 12, unit: 'UNID', sameUnit: false, byWarehouse: [{ warehouse: 'Materia Prima', stock: 12, unit: 'UNID' }], coverageDays: null };
+    render(<ItemDetailPanel row={r} />);
+    expect(screen.getByText(/Inventario: 12 UNID/)).toBeTruthy();
+    expect(screen.getByText(/Cobertura: Sin datos/)).toBeTruthy();
+  });
+
+  test('no inventory figure at all reads Sin datos', () => {
+    render(<ItemDetailPanel row={row({ stock: null })} />);
+    expect(screen.getByText(/Inventario: Sin datos/)).toBeTruthy();
   });
 
   test('lists purchases by supplier in an accessible table', () => {

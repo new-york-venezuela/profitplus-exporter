@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
         sinCompras: data.rows.filter(r => r.estado === 'sin_compras').map(r => ({ nombre: r.nombre, motivo: r.motivo ?? 'Sin compras registradas' })),
         descartados: data.descartados,
         candidatos: [],
-      }, { includeCandidatos: false });
+      }, { includeCandidatos: false, includeStock: true });
       return new NextResponse(new Uint8Array(workbook), {
         headers: {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

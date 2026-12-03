@@ -5,7 +5,13 @@ const SIN_DATOS = 'Sin datos';
 const num = (v: number | null) => (v == null ? SIN_DATOS : v);
 const FUENTE: Record<string, string> = { actual: 'Actual', legacy: 'Legacy', fijo: 'Fijo' };
 
-function preciosRow(r: PriceRow) {
+interface StockLike { total: number | null; unit: string | null }
+function stockCols(r: PriceRow) {
+  const st = (r as PriceRow & { stock?: StockLike | null }).stock;
+  return { 'Inventario': st?.total == null ? SIN_DATOS : st.total, 'Unidad inventario': st?.unit ?? '' };
+}
+
+function preciosRow(r: PriceRow, includeStock: boolean) {
   return {
     'Nombre': r.nombre,
     'Categoría': r.categoria,
@@ -21,6 +27,7 @@ function preciosRow(r: PriceRow) {
     'Dif. último vs prom. (%)': r.diffPct == null ? SIN_DATOS : Math.round(r.diffPct * 10000) / 100,
     'Último por pieza (USD)': num(r.lastPerPieceUsd),
     'Promedio por pieza (USD)': num(r.avgPerPieceUsd),
+    ...(includeStock ? stockCols(r) : {}),
     'Nota': r.nota,
   };
 }
@@ -33,9 +40,10 @@ function addSheet(wb: XLSX.WorkBook, name: string, rows: Record<string, unknown>
   XLSX.utils.book_append_sheet(wb, ws, name);
 }
 
-export function buildPriceWorkbook(table: PriceTable, opts: { includeCandidatos?: boolean } = {}): Buffer {
+export function buildPriceWorkbook(table: PriceTable, opts: { includeCandidatos?: boolean; includeStock?: boolean } = {}): Buffer {
   const wb = XLSX.utils.book_new();
-  addSheet(wb, 'Precios', table.rows.map(preciosRow), PRECIOS_HEADERS);
+  const headers = opts.includeStock ? [...PRECIOS_HEADERS.slice(0, -1), 'Inventario', 'Unidad inventario', 'Nota'] : PRECIOS_HEADERS;
+  addSheet(wb, 'Precios', table.rows.map(r => preciosRow(r, !!opts.includeStock)), headers);
   addSheet(wb, 'Sin compras', table.sinCompras.map(s => ({ Nombre: s.nombre, Motivo: s.motivo })), ['Nombre', 'Motivo']);
   addSheet(
     wb, 'Descartados',
