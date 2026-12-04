@@ -5,7 +5,7 @@ describe('parseProductosParams', () => {
   test('defaults', () => {
     expect(parseProductosParams(new URLSearchParams())).toEqual({
       nivel: 'linea', metric: 'ventas', tienda: null, categoria: null,
-      lineas: [], sublineas: [], grupo: null, q: '', matriz: true,
+      lineas: [], sublineas: [], grupo: null, q: '', matriz: true, vista: 'catalogo',
     });
   });
   test('garbled values fall back to defaults', () => {
@@ -17,7 +17,7 @@ describe('parseProductosParams', () => {
     const p = parseProductosParams(new URLSearchParams('nivel=sku&metric=unidades&lineas=a,b&sublineas=c&grupo=G&q=pan&tienda=T&categoria=Fresco'));
     expect(p).toEqual({
       nivel: 'sku', metric: 'unidades', tienda: 'T', categoria: 'Fresco',
-      lineas: ['a', 'b'], sublineas: ['c'], grupo: 'G', q: 'pan', matriz: true,
+      lineas: ['a', 'b'], sublineas: ['c'], grupo: 'G', q: 'pan', matriz: true, vista: 'catalogo',
     });
   });
 });
@@ -74,5 +74,19 @@ describe('trendClickPatch', () => {
     expect(trendClickPatch('sublinea', undefined, 'X › Y')).toBeNull();
     expect(trendClickPatch('sku', {}, 'Pan')).toBeNull();
     expect(trendClickPatch('sku', { code: 'P1' }, 'Otras')).toBeNull();
+  });
+});
+
+describe('vista param', () => {
+  test('defaults to catalogo; vista=matriz parses; garbled falls back', () => {
+    expect(parseProductosParams(new URLSearchParams()).vista).toBe('catalogo');
+    expect(parseProductosParams(new URLSearchParams('vista=matriz')).vista).toBe('matriz');
+    expect(parseProductosParams(new URLSearchParams('vista=zzz')).vista).toBe('catalogo');
+  });
+  test('matriz view is written, the default is omitted, other params are kept', () => {
+    const on = applyProductosParams(new URLSearchParams('tab=productos'), { vista: 'matriz' });
+    expect(on.get('vista')).toBe('matriz');
+    expect(on.get('tab')).toBe('productos');
+    expect(applyProductosParams(on, { vista: 'catalogo' }).has('vista')).toBe(false);
   });
 });
