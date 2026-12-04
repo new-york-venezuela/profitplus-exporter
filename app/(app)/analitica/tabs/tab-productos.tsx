@@ -12,14 +12,11 @@ import { useClientesBreakdown } from '../lib/use-clientes-breakdown';
 import { useSection } from '../lib/use-section';
 import { useMatrizParams } from '../lib/matriz-params';
 import MatrizPanel from '../components/productos/matriz/matriz-view';
-import { GroupShareMatrixTable } from '../components/productos/group-share-matrix';
 import type { SearchableSelectOption } from '@/lib/components/searchable-select';
 import type {
   CatalogoResponse, CatalogoRow, Currency, DateRange, UnitsByLineaResponse,
-  ProductosCategoriasResponse, ProductosFiltrosResponse, ProductosGroupShareResponse,
+  ProductosCategoriasResponse, ProductosFiltrosResponse,
 } from '../types';
-
-const NIVEL_LABEL: Record<Nivel, string> = { linea: 'Línea', sublinea: 'Sublínea', sku: 'SKU' };
 
 const NIVEL_SUBTITLE: Record<Nivel, string> = {
   linea: 'Una fila por línea de producto',
@@ -49,7 +46,7 @@ function ChartCard({ title, subtitle, actions, children }: { title: string; subt
   );
 }
 
-// The bar's item filters as query params (shared by section=catalogo and section=grupos).
+// The bar's item filters as query params (shared by section=catalogo, clientes and porLineaMes).
 function filterParams(base: Record<string, string>, p: ProductosParams): URLSearchParams {
   const params = new URLSearchParams({ ...base, nivel: p.nivel });
   if (p.tienda) params.set('tienda', p.tienda);
@@ -116,7 +113,6 @@ function CatalogoVista({
   const grupoOptions = useMemo(() => (filtros.grupos ?? []).map(g => ({ value: g.code, label: g.name })), [filtros]);
 
   const catalogoUrl = `/api/dwh/productos?${filterParams({ dateRange, section: 'catalogo', currency }, params).toString()}`;
-  const gruposUrl = `/api/dwh/productos?${filterParams({ dateRange, section: 'grupos' }, params).toString()}`;
   const trendParams = filterParams({ dateRange, section: 'porLineaMes', granularity }, params);
   const trendUrl = `/api/dwh/productos?${trendParams.toString()}`;
 
@@ -136,7 +132,6 @@ function CatalogoVista({
     return `/api/dwh/productos?${q.toString()}`;
   }
   const catalogo = useSection<CatalogoResponse>(catalogoUrl);
-  const grupos = useSection<ProductosGroupShareResponse>(gruposUrl);
   const trend = useSection<UnitsByLineaResponse>(trendUrl);
 
   // Clicking a series drills one level down (see trendClickPatch). "Otras" does nothing.
@@ -185,31 +180,6 @@ function CatalogoVista({
           renderExpanded={row => <ClientesPanel url={clientesUrl(row)} currency={currency} />}
         />
       </section>
-
-      <ChartCard
-        title="Participación por grupo de cliente"
-        subtitle="Qué parte de las ventas brutas de cada fila va a cada grupo de cliente (grupo actual del cliente en Profit Plus) — sigue el nivel y los filtros de la barra"
-      >
-        {grupos.loading ? (
-          <div className="h-40 flex items-center justify-center text-sm text-gray-500">Cargando…</div>
-        ) : grupos.error ? (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-4 py-3">{grupos.error}</p>
-        ) : (
-          <>
-            <GroupShareMatrixTable
-              matrix={grupos.data ?? { columns: [], rows: [] }}
-              currency={currency}
-              metric={params.metric}
-              rowHeader={NIVEL_LABEL[params.nivel]}
-              open={params.matriz}
-              onToggle={() => setParams({ matriz: !params.matriz })}
-            />
-            <p className="mt-2 text-xs text-gray-400">
-              Solo ventas positivas y las 30 filas con más ventas: puede no cuadrar exactamente con la tabla de arriba.
-            </p>
-          </>
-        )}
-      </ChartCard>
 
       <ChartCard
         title="Volumen, ventas y tendencia por fila"

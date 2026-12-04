@@ -61,37 +61,12 @@ describe('GET /api/dwh/productos without a known section', () => {
   });
 });
 
-describe('GET /api/dwh/productos section=grupos', () => {
-  test('returns the share matrix for the drill level and binds category and tienda', async () => {
-    respond = () => [
-      { Label: 'Panaderia', GroupCode: 'S1', GroupName: 'Abasto', SalesBs: 3500, SalesUsd: 70, Units: 35 },
-      { Label: 'Panaderia', GroupCode: null, GroupName: null, SalesBs: 300, SalesUsd: null, Units: 15 },
-    ];
-    const res = await get('section=grupos&groupBy=linea&dateRange=month:2026-10&categoria=Congelado&tienda=J123');
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.level).toBe('linea');
-    expect(body.columns.map((c: { name: string }) => c.name)).toEqual(['Abasto', 'Sin grupo']);
-    expect(body.rows[0].cells.S1.share).toBeCloseTo(3500 / 3800, 8);
-    expect(body.rows[0].cells.S1.unitShare).toBeCloseTo(35 / 50, 8);
-    expect(body.rows[0].totalUnits).toBe(50);
-    expect(queries[0].sql).toContain('SUM(fs.QuantitySold) AS Units');
-    expect(queries[0].sql).toContain('cur.IsCurrent = 1');
-    expect(queries[0].inputs).toMatchObject({ categoria: 'Congelado', tiendaCode: 'J123' });
-  });
-  test('nivel is an alias of groupBy and item filters are bound, not interpolated', async () => {
-    const body = await (await get('section=grupos&nivel=sublinea&lineas=Panaderia&grupo=S1&dateRange=month:2026-10')).json();
-    expect(body.level).toBe('sublinea');
-    expect(queries[0].sql).toContain('@linea0');
-    expect(queries[0].inputs).toMatchObject({ linea0: 'Panaderia', grupo: 'S1' });
-  });
-  test('sku level binds the line and subline filters', async () => {
-    await get('section=grupos&groupBy=sku&lineas=Panaderia&sublineas=Artesanal&dateRange=month:2026-10');
-    expect(queries[0].inputs).toMatchObject({ linea0: 'Panaderia', sublinea0: 'Artesanal' });
-  });
-  test('an empty result is an empty matrix, not an error', async () => {
-    const body = await (await get('section=grupos&groupBy=linea')).json();
-    expect(body).toMatchObject({ columns: [], rows: [], level: 'linea' });
+describe('GET /api/dwh/productos section=grupos (removed)', () => {
+  test('the old product x group matrix section is a 400 and runs no query', async () => {
+    const res = await get('section=grupos&groupBy=linea&dateRange=month:2026-10');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Sección no válida' });
+    expect(queries).toHaveLength(0);
   });
 });
 
@@ -134,12 +109,8 @@ describe('GET /api/dwh/productos?tiendas=1', () => {
     await get('section=porLineaMes&tienda=t:J123&dateRange=month:2026-10');
     expect(queries[0].inputs).toMatchObject({ tiendaCode: 'J123' });
   });
-  test('tienda=e:7 filters by legal entity on porLineaMes and grupos', async () => {
+  test('tienda=e:7 filters by legal entity on porLineaMes', async () => {
     await get('section=porLineaMes&tienda=e:7&dateRange=month:2026-10');
-    expect(queries[0].sql).toContain('LegalEntityKey = @entidadKey');
-    expect(queries[0].inputs).toMatchObject({ entidadKey: 7 });
-    queries.length = 0;
-    await get('section=grupos&groupBy=linea&tienda=e:7&dateRange=month:2026-10');
     expect(queries[0].sql).toContain('LegalEntityKey = @entidadKey');
     expect(queries[0].inputs).toMatchObject({ entidadKey: 7 });
   });

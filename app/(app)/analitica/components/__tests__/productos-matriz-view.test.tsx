@@ -35,7 +35,7 @@ beforeEach(() => {
 
 const params: ProductosParams = {
   nivel: 'linea', metric: 'ventas', tienda: null, categoria: null, lineas: [], sublineas: [], grupo: null, q: '',
-  matriz: true, vista: 'matriz',
+  vista: 'matriz',
 };
 const matriz: MatrizParams = { mfilas: 'segmento', mcols: 'linea', vendedor: null, ruta: null, bajo: false };
 

@@ -16,7 +16,6 @@ export interface ProductosParams {
   sublineas: string[];
   grupo: string | null;
   q: string;
-  matriz: boolean;
   vista: Vista;
 }
 
@@ -44,7 +43,6 @@ export function parseProductosParams(sp: URLSearchParams): ProductosParams {
     sublineas: list(sp.get('sublineas')),
     grupo: scalar(sp.get('grupo')),
     q: (sp.get('q') ?? '').trim(),
-    matriz: sp.get('matriz') !== '0',
     vista: sp.get('vista') === 'matriz' ? 'matriz' : 'catalogo',
   };
 }
@@ -53,7 +51,7 @@ export function applyProductosParams(sp: URLSearchParams, patch: Partial<Product
   const next = parseProductosParams(sp);
   const merged: ProductosParams = { ...next, ...patch };
   const out = new URLSearchParams(sp.toString());
-  for (const k of ['nivel', 'metric', 'tienda', 'categoria', 'lineas', 'sublineas', 'grupo', 'q', 'matriz', 'vista']) out.delete(k);
+  for (const k of ['nivel', 'metric', 'tienda', 'categoria', 'lineas', 'sublineas', 'grupo', 'q', 'vista']) out.delete(k);
   if (merged.nivel !== 'linea') out.set('nivel', merged.nivel);
   if (merged.metric !== 'ventas') out.set('metric', merged.metric);
   if (merged.tienda) out.set('tienda', merged.tienda);
@@ -62,7 +60,6 @@ export function applyProductosParams(sp: URLSearchParams, patch: Partial<Product
   if (merged.sublineas.length > 0) out.set('sublineas', merged.sublineas.join(','));
   if (merged.grupo) out.set('grupo', merged.grupo);
   if (merged.q.trim()) out.set('q', merged.q.trim());
-  if (!merged.matriz) out.set('matriz', '0');
   if (merged.vista === 'matriz') out.set('vista', 'matriz');
   return out;
 }

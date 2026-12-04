@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const params = {
   nivel: 'linea' as const, metric: 'ventas' as const, tienda: null, categoria: null,
-  lineas: [], sublineas: [], grupo: null, q: '', matriz: true, vista: 'catalogo' as const,
+  lineas: [], sublineas: [], grupo: null, q: '', vista: 'catalogo' as const,
 };
 
 function setup() {

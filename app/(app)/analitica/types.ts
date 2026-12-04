@@ -1,6 +1,5 @@
 import type { MatrizData } from '@/lib/productos/matriz';
 import type { BucketMode } from './lib/granularity';
-import type { GroupShareMatrix } from '@/lib/productos/group-share';
 import type { ParetoClass } from '@/lib/productos/pareto';
 import type { LateBucket } from '@/lib/cxc/retentions';
 export type Currency = 'bs' | 'usd';
@@ -393,8 +392,7 @@ export interface ClientesChurnedResponse {
   available: boolean;
 }
 
-// Productos tab - product x customer-group share matrix (section=grupos) and the category filter options.
-export interface ProductosGroupShareResponse extends GroupShareMatrix { level: 'linea' | 'sublinea' | 'sku' }
+// Productos tab - the category filter options.
 export interface ProductosCategoriasResponse { categorias: string[] }
 
 // Productos Matriz (section=matriz): sparse Tienda x SKU units plus server-computed expected units.

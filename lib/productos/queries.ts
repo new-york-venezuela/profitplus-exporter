@@ -1,68 +1,9 @@
-import sql from 'mssql';
-import { dualAmountExpr, usdConversionJoin } from '@/app/api/dwh/lib/query-builder';
-import type { GroupShareRaw } from './group-share';
-import { bindItemFilter, itemFilterSql, type ItemFilter } from './item-filter';
-import { bindTienda, tiendaKeysSql, type TiendaFilter } from './tienda-filter';
 
-// dateWhere comes from buildDateWhereClause(range, 'fs'); every user-controlled value is bound with .input().
-const NO_LINEA = 'Sin línea';
-const NO_SUBLINEA = 'Sin sublínea';
-
-export type ProductosLevel = 'linea' | 'sublinea' | 'sku';
+import type sql from 'mssql';
 
 export function parseCategoria(raw: string | null): string | null {
   const v = raw?.trim();
   return v && v.length <= 60 ? v : null;
-}
-
-export interface GroupShareQueryOptions {
-  dateWhere: string;
-  level: ProductosLevel;
-  filter: ItemFilter;
-  tienda: TiendaFilter | null;
-  categoria: string | null;
-}
-
-function labelExpr(level: ProductosLevel): string {
-  if (level === 'sku') return 'ISNULL(p.ProductName, p.ProductCode)';
-  if (level === 'sublinea') return `ISNULL(p.SubLineName, '${NO_SUBLINEA}')`;
-  return `ISNULL(p.LineName, '${NO_LINEA}')`;
-}
-
-// Every invoice is attributed to the customer's CURRENT group: the invoice's (possibly old SCD2)
-// Dim_Customer row is resolved by CustomerCode to the IsCurrent = 1 row.
-export async function fetchGroupShare(pool: sql.ConnectionPool, o: GroupShareQueryOptions): Promise<GroupShareRaw[]> {
-  const scope = [
-    itemFilterSql(o.filter),
-    o.tienda !== null ? `AND fs.CustomerKey IN (${tiendaKeysSql(o.tienda)})` : '',
-    o.categoria !== null ? 'AND p.CategoryName = @categoria' : '',
-  ].join(' ');
-  const req = pool.request();
-  bindItemFilter(req, o.filter);
-  bindTienda(req, o.tienda);
-  if (o.categoria !== null) req.input('categoria', o.categoria);
-  const label = labelExpr(o.level);
-  const result = await req.query(`
-    SELECT ${label} AS Label, RTRIM(cur.ErpSegmentCode) AS GroupCode, sg.SegmentName AS GroupName,
-           ${dualAmountExpr('fs', 'NetAmount', 'SalesBs', 'SalesUsd')},
-           SUM(fs.QuantitySold) AS Units
-    FROM fact.Fact_Sales fs
-    ${usdConversionJoin('fs')}
-    JOIN dim.Dim_Product p ON p.ProductKey = fs.ProductKey
-    JOIN dim.Dim_Customer c ON c.CustomerKey = fs.CustomerKey
-    JOIN dim.Dim_Customer cur ON cur.CustomerCode = c.CustomerCode AND cur.IsCurrent = 1
-    LEFT JOIN dim.Dim_Segment sg ON sg.ErpSegmentCode = cur.ErpSegmentCode
-    WHERE fs.IsVoided = 0 ${o.dateWhere} ${scope}
-    GROUP BY ${label}, RTRIM(cur.ErpSegmentCode), sg.SegmentName
-  `);
-  return result.recordset.map(r => ({
-    label: String(r.Label),
-    groupCode: r.GroupCode ? String(r.GroupCode).trim() || null : null,
-    groupName: r.GroupName ? String(r.GroupName).trim() : null,
-    salesBs: Number(r.SalesBs ?? 0),
-    salesUsd: r.SalesUsd === null || r.SalesUsd === undefined ? null : Number(r.SalesUsd),
-    units: Number(r.Units ?? 0),
-  }));
 }
 
 export async function fetchCategorias(pool: sql.ConnectionPool): Promise<string[]> {
