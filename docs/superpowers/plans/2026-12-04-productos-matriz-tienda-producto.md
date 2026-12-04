@@ -192,7 +192,7 @@
 
 **Interfaces:**
 - Consumes: Tasks 2, 4, 5, 6; `buildCsv` (`lib/csv.ts`).
-- Produces: `MatriceView` props `{ dateRange: DateRange; params: ProductosParams }`; `export function matrizToCsv(view: MatrizView): string` (visible table, UTF-8 BOM through `buildCsv`).
+- Produces: `MatrizPanel` (default export of `matriz-view.tsx`, named so it doesn't clash with the `MatrizView` type) props `{ dateRange: DateRange; params: ProductosParams }`; `export function matrizToCsv(view: MatrizView): string` (visible table, UTF-8 BOM through `buildCsv`).
 
 - [ ] **Step 1: Write failing tests**: renders `Cargando…`, then the table from a mocked `fetch`; a 422 `too_large` response shows "Refina los filtros" with the store and product counts and no table; level selectors (`mfilas`, `mcols`) call the params setter and reset the open sets; the "Solo bajo lo esperado" toggle is disabled unless rows = Tienda and columns = SKU; vendedor and ruta options come from `?vendedores=1`/`?rutas=1`; a date range shorter than 28 days shows the one-line "las alertas son poco fiables en rangos cortos" hint; the title tooltip states units are gross; `matrizToCsv` includes one header row and the visible rows with units, and puts the flag text in a separate column for flagged leaves.
 - [ ] **Step 2: Run** the two test files → FAIL. **Step 3:** Implement. Fetch with the same `useSection` pattern as `tab-productos.tsx` (extract it to a shared hook file only if the duplication is more than the hook itself). Reuse `ControlBar` filters where they apply (tienda, categoría, líneas, sublíneas, grupo, q) and add vendedor (`SearchableSelect`), ruta (`SearchableSelect`) and the `bajo` toggle in the Matriz view only. **Step 4:** Run → PASS.
