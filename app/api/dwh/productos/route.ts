@@ -694,7 +694,7 @@ export async function GET(request: NextRequest) {
       if ('tooLarge' in result) {
         return NextResponse.json({
           error: 'La matriz es demasiado grande: refina los filtros',
-          code: 'too_large', stores: result.tooLarge.stores, skus: result.tooLarge.skus,
+          code: 'too_large', stores: result.tooLarge.stores, skus: result.tooLarge.skus, limit: result.tooLarge.limit,
         }, { status: 422 });
       }
       return jsonWithCache(result);

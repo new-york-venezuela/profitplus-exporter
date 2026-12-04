@@ -10,11 +10,11 @@ export default function MatrizCell({ cell, leaf }: { cell: ViewCell; leaf: boole
   // A pair the server did not return: no purchases and fewer than one expected unit.
   if (cell.expected === undefined) return <span className="text-gray-300" aria-label="0 unidades">·</span>;
 
-  const expectedText = cell.expected === null ? null : qty(Math.round(cell.expected));
+  const expectedText = cell.expected === null ? null : cell.expected < 1 ? '<1' : qty(Math.round(cell.expected));
   const flagText = cell.flag === 'bajo' ? '▼ bajo' : cell.flag === 'sin_compras' ? '✕ sin compras' : null;
   const label = expectedText === null
     ? `${qty(cell.units)} unidades, sin datos de pares`
-    : `${qty(cell.units)} unidades, esperadas ${expectedText}${cell.flag === 'bajo' ? ', bajo lo esperado' : cell.flag === 'sin_compras' ? ', sin compras' : ''}`;
+    : `${qty(cell.units)} unidades, esperadas ${expectedText === '<1' ? 'menos de 1' : expectedText}${cell.flag === 'bajo' ? ', bajo lo esperado' : cell.flag === 'sin_compras' ? ', sin compras' : ''}`;
 
   return (
     <span aria-label={label} className="inline-flex flex-col items-end leading-tight">

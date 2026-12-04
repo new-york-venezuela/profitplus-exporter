@@ -25,7 +25,7 @@ export interface MatrizQueryOptions {
   consignmentRoots: string[];
 }
 
-export type MatrizResult = MatrizData | { tooLarge: { stores: number; skus: number } };
+export type MatrizResult = MatrizData | { tooLarge: { stores: number; skus: number; limit: number } };
 
 interface StoreRow extends MatrizStore { route: number | null; inactive: boolean }
 
@@ -141,7 +141,7 @@ export async function fetchMatriz(pool: sql.ConnectionPool, o: MatrizQueryOption
       const expected = expectedUnits(ctx, s.code, k.code);
       if (units > 0 || (expected !== null && expected >= MIN_EXPECTED_UNITS)) {
         cells.push({ store: s.code, sku: k.code, units, expected });
-        if (cells.length > MAX_MATRIX_CELLS) return { tooLarge: { stores: rows.length, skus: skus.length } };
+        if (cells.length > MAX_MATRIX_CELLS) return { tooLarge: { stores: rows.length, skus: skus.length, limit: MAX_MATRIX_CELLS } };
       }
     }
   }

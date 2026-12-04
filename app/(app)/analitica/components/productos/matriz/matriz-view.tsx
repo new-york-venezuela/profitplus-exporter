@@ -7,6 +7,7 @@ import {
   buildMatrizView, canFilterBajo,
   type ColLevel, type MatrizData, type RowLevel,
 } from '@/lib/productos/matriz';
+import { qty } from '../../../lib/format';
 import { rangeSpanDays } from '../../../lib/granularity';
 import { matrizToCsv } from '../../../lib/matriz-csv';
 import type { MatrizParams } from '../../../lib/matriz-params';
@@ -178,7 +179,7 @@ export default function MatrizPanel({
         <div className="h-40 flex items-center justify-center text-sm text-gray-500">Cargando…</div>
       ) : tooLarge ? (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded px-4 py-3">
-          Refina los filtros: {String(section.errorBody?.stores)} tiendas × {String(section.errorBody?.skus)} productos supera el tamaño máximo de la matriz.
+          Refina los filtros: la matriz tendría más de {qty(Number(section.errorBody?.limit))} celdas ({String(section.errorBody?.stores)} tiendas × {String(section.errorBody?.skus)} productos antes de descartar las celdas vacías).
         </p>
       ) : section.error ? (
         <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-4 py-3">{section.error}</p>

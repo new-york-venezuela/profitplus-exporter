@@ -52,6 +52,16 @@ describe('MatrizTable', () => {
     expect(screen.getByLabelText(/0 unidades, esperadas 8/)).toBeTruthy();
   });
 
+  test('an expected value under 1 is shown as "<1", never as "/ 0"', () => {
+    const small: MatrizView = {
+      ...view,
+      cells: view.cells.map((r, i) => (i === 3 ? [{ units: 5, expected: 0.3, flag: null }, r[1], r[2]] : r)),
+    };
+    render(<MatrizTable view={small} onToggleRow={() => {}} onToggleCol={() => {}} />);
+    expect(screen.getByLabelText(/5 unidades, esperadas menos de 1/)).toBeTruthy();
+    expect(screen.queryByText(/\/ 0$/)).toBeNull();
+  });
+
   test('a leaf with null expected shows units and "Sin datos"', () => {
     renderTable();
     expect(screen.getAllByText('Sin datos')).toHaveLength(1);

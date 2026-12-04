@@ -108,3 +108,21 @@ describe('flagOf', () => {
   test('expected under 1 is never flagged', () => expect(flagOf(0, 0.9)).toBeNull());
   test('null expected is never flagged', () => expect(flagOf(3, null)).toBeNull());
 });
+
+describe('expectedUnits at production scale', () => {
+  test('600 stores x 300 SKUs in one segmento and route are computed in well under two seconds', () => {
+    const stores: PeerStore[] = [];
+    const units: StoreSkuUnits[] = [];
+    for (let i = 0; i < 600; i++) {
+      stores.push(store(`S${i}`));
+      for (let k = 0; k < 200; k++) units.push({ store: `S${i}`, sku: `K${(i + k) % 300}`, units: 1 + ((i * k) % 9) });
+    }
+    const ctx = buildPeerContext(stores, units);
+    const t0 = performance.now();
+    let checksum = 0;
+    for (const s of stores) for (let k = 0; k < 300; k++) checksum += expectedUnits(ctx, s.code, `K${k}`) ?? 0;
+    const ms = performance.now() - t0;
+    expect(checksum).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(2000);
+  });
+});

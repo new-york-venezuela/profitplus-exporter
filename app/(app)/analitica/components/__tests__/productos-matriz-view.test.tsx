@@ -67,11 +67,12 @@ describe('MatrizPanel', () => {
   });
 
   test('a too_large response shows the refine-filters message with the counts and no table', async () => {
-    matrizResponse = () => Response.json({ error: 'x', code: 'too_large', stores: 900, skus: 400 }, { status: 422 });
+    matrizResponse = () => Response.json({ error: 'x', code: 'too_large', stores: 900, skus: 400, limit: 60000 }, { status: 422 });
     renderPanel();
     const msg = await screen.findByText(/Refina los filtros/);
     expect(msg.textContent).toContain('900');
     expect(msg.textContent).toContain('400');
+    expect(msg.textContent).toContain('60.000');
     expect(screen.queryByRole('table')).toBeNull();
   });
 

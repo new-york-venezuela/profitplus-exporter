@@ -6,7 +6,7 @@ mock.module('@/lib/analytics/posthog', () => ({ captureException: () => {}, capt
 mock.module('@/lib/db/dwh-mssql', () => ({ getDwhPool: async () => ({ request: () => ({ input() { return this; }, async query() { return { recordset: [] }; } }) }) }));
 mock.module('@/lib/dwh/access', () => ({ requireDwhAccess: async () => ({ ok: true, session: { sub: '1', role: 'admin', name: 'T' } }) }));
 mock.module('@/lib/productos/matriz-queries', () => ({
-  fetchMatriz: async () => ({ tooLarge: { stores: 900, skus: 400 } }),
+  fetchMatriz: async () => ({ tooLarge: { stores: 900, skus: 400, limit: 60000 } }),
   fetchVendedores: async () => [],
   fetchRutas: async () => [],
 }));
@@ -20,6 +20,7 @@ describe('GET /api/dwh/productos section=matriz size guard', () => {
     expect(body.code).toBe('too_large');
     expect(body.stores).toBe(900);
     expect(body.skus).toBe(400);
+    expect(body.limit).toBe(60000);
     expect(typeof body.error).toBe('string');
   });
 });
