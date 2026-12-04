@@ -5,7 +5,7 @@ describe('parseProductosParams', () => {
   test('defaults', () => {
     expect(parseProductosParams(new URLSearchParams())).toEqual({
       nivel: 'linea', metric: 'ventas', tienda: null, categoria: null,
-      lineas: [], sublineas: [], grupo: null, q: '', matriz: true,
+      lineas: [], sublineas: [], grupo: null, q: '', vista: 'catalogo',
     });
   });
   test('garbled values fall back to defaults', () => {
@@ -17,7 +17,7 @@ describe('parseProductosParams', () => {
     const p = parseProductosParams(new URLSearchParams('nivel=sku&metric=unidades&lineas=a,b&sublineas=c&grupo=G&q=pan&tienda=T&categoria=Fresco'));
     expect(p).toEqual({
       nivel: 'sku', metric: 'unidades', tienda: 'T', categoria: 'Fresco',
-      lineas: ['a', 'b'], sublineas: ['c'], grupo: 'G', q: 'pan', matriz: true,
+      lineas: ['a', 'b'], sublineas: ['c'], grupo: 'G', q: 'pan', vista: 'catalogo',
     });
   });
 });
@@ -42,22 +42,6 @@ describe('applyProductosParams', () => {
   });
 });
 
-describe('matriz param', () => {
-  test('matriz=0 parses to false, garbled to true', () => {
-    expect(parseProductosParams(new URLSearchParams('matriz=0')).matriz).toBe(false);
-    expect(parseProductosParams(new URLSearchParams('matriz=zzz')).matriz).toBe(true);
-    expect(parseProductosParams(new URLSearchParams('matriz=1')).matriz).toBe(true);
-  });
-  test('closed writes matriz=0, open omits it, other params preserved', () => {
-    const closed = applyProductosParams(new URLSearchParams('tab=productos'), { matriz: false });
-    expect(closed.get('matriz')).toBe('0');
-    expect(closed.get('tab')).toBe('productos');
-    const open = applyProductosParams(closed, { matriz: true });
-    expect(open.has('matriz')).toBe(false);
-    expect(applyProductosParams(closed, { q: 'x' }).get('matriz')).toBe('0');
-  });
-});
-
 describe('trendClickPatch', () => {
   test('linea -> its sublineas', () => {
     expect(trendClickPatch('linea', undefined, 'Panaderia')).toEqual({ lineas: ['Panaderia'], sublineas: [], nivel: 'sublinea' });
@@ -74,5 +58,19 @@ describe('trendClickPatch', () => {
     expect(trendClickPatch('sublinea', undefined, 'X › Y')).toBeNull();
     expect(trendClickPatch('sku', {}, 'Pan')).toBeNull();
     expect(trendClickPatch('sku', { code: 'P1' }, 'Otras')).toBeNull();
+  });
+});
+
+describe('vista param', () => {
+  test('defaults to catalogo; vista=matriz parses; garbled falls back', () => {
+    expect(parseProductosParams(new URLSearchParams()).vista).toBe('catalogo');
+    expect(parseProductosParams(new URLSearchParams('vista=matriz')).vista).toBe('matriz');
+    expect(parseProductosParams(new URLSearchParams('vista=zzz')).vista).toBe('catalogo');
+  });
+  test('matriz view is written, the default is omitted, other params are kept', () => {
+    const on = applyProductosParams(new URLSearchParams('tab=productos'), { vista: 'matriz' });
+    expect(on.get('vista')).toBe('matriz');
+    expect(on.get('tab')).toBe('productos');
+    expect(applyProductosParams(on, { vista: 'catalogo' }).has('vista')).toBe(false);
   });
 });

@@ -6,16 +6,18 @@ import { parseTrendBucket, type TrendBucket } from '@/app/api/dwh/lib/trend-buck
 import { buildDateWhereClause, buildPrevPeriodDateWhereClause, buildReturnsDateWhereClause, jsonWithCache, usdConversionJoin, returnsUsdConversionJoin, dualAmountExpr } from '@/app/api/dwh/lib/query-builder';
 import { dualFromRow, subtractDual } from '@/app/(app)/analitica/lib/net-sales';
 import type { DualAmount } from '@/app/(app)/analitica/types';
-import { buildGroupShareMatrix } from '@/lib/productos/group-share';
 import { CLIENTES_GROUPS_QUERY } from '@/lib/clientes/scope';
 import { bindItemFilter, itemFilterSql, parseItemFilter, returnsItemFilterSql, type ItemFilter } from '@/lib/productos/item-filter';
 import { buildClienteBreakdown, OVERDUE_LOOKBACK_MONTHS, type ClienteRaw } from '@/lib/productos/customer-breakdown';
 import { classifyPareto } from '@/lib/productos/pareto';
-import { fetchCategorias, fetchGroupShare, parseCategoria } from '@/lib/productos/queries';
+import { fetchCategorias, parseCategoria } from '@/lib/productos/queries';
 import { bindTienda, parseTienda, tiendaKeysSql, type TiendaFilter } from '@/lib/productos/tienda-filter';
+import { getFlaggedRootCodes, DEFAULT_ROOT_SHARE_THRESHOLD } from '@/app/api/dwh/lib/consignment';
+import { parseMatrizFilter } from '@/lib/productos/matriz-filter';
+import { fetchMatriz, fetchRutas, fetchVendedores } from '@/lib/productos/matriz-queries';
 import type {
   UnitsByLineaResponse, UnitsByLineaMonthRow,
-  ProductosGroupShareResponse, ProductosCategoriasResponse,
+  ProductosCategoriasResponse,
   CatalogoRow, CatalogoResponse, ProductosFiltrosResponse, Currency, ProductoClientesResponse,
 } from '@/app/(app)/analitica/types';
 
@@ -25,7 +27,7 @@ export const dynamic = 'force-dynamic';
 // migrations/dwh/), not the raw Profit Plus ERP — no COLLATE/RTRIM gymnastics
 // needed here, that work already happened at load time.
 //
-// Sections: catalogo (master table), grupos (group-share matrix), porLineaMes
+// Sections: catalogo (master table), matriz (store x product units), porLineaMes
 // (units trend), plus the tiendas=1 / categorias=1 / filtros=1 option lists.
 
 type Nivel = 'linea' | 'sublinea' | 'sku';
@@ -224,17 +226,6 @@ async function handlePorLineaMes(
   const lineas = hasOtras ? [...ordered, 'Otras'] : ordered;
 
   const response: UnitsByLineaResponse = { rows, lineas, trendMode: trend.mode, nivel, seriesMeta };
-  return jsonWithCache(response);
-}
-
-async function handleGrupos(
-  dateRange: string, level: Nivel, filter: ItemFilter, tienda: TiendaFilter | null, categoria: string | null,
-): Promise<NextResponse> {
-  const pool = await getDwhPool();
-  const raw = await fetchGroupShare(pool, {
-    dateWhere: buildDateWhereClause(dateRange, 'fs'), level, filter, tienda, categoria,
-  });
-  const response: ProductosGroupShareResponse = { ...buildGroupShareMatrix(raw), level };
   return jsonWithCache(response);
 }
 
@@ -635,6 +626,18 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  if (searchParams.get('vendedores') === '1' || searchParams.get('rutas') === '1') {
+    const which = searchParams.get('vendedores') === '1' ? 'vendedores' : 'rutas';
+    try {
+      const pool = await getDwhPool();
+      return jsonWithCache({ [which]: which === 'vendedores' ? await fetchVendedores(pool) : await fetchRutas(pool) });
+    } catch (err) {
+      console.error(`GET /api/dwh/productos (${which}) failed`, err);
+      captureException(err, auth.session.sub);
+      return NextResponse.json({ error: 'Error al consultar el Data Warehouse' }, { status: 500 });
+    }
+  }
+
   const section = searchParams.get('section');
   // `groupBy` is still accepted as an alias of `nivel`.
   const nivelParam = searchParams.get('nivel') ?? searchParams.get('groupBy');
@@ -679,11 +682,24 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  if (section === 'grupos') {
+  if (section === 'matriz') {
     try {
-      return await handleGrupos(dateRange, nivel, itemFilter, tienda, categoria);
+      const pool = await getDwhPool();
+      const dateWhere = buildDateWhereClause(dateRange, 'fs');
+      const result = await fetchMatriz(pool, {
+        dateWhere, filter: itemFilter, tienda, categoria,
+        vendedor: parseMatrizFilter(searchParams).vendedor,
+        consignmentRoots: await getFlaggedRootCodes(dateWhere, DEFAULT_ROOT_SHARE_THRESHOLD),
+      });
+      if ('tooLarge' in result) {
+        return NextResponse.json({
+          error: 'La matriz es demasiado grande: refina los filtros',
+          code: 'too_large', stores: result.tooLarge.stores, skus: result.tooLarge.skus, limit: result.tooLarge.limit,
+        }, { status: 422 });
+      }
+      return jsonWithCache(result);
     } catch (err) {
-      console.error('GET /api/dwh/productos (grupos) failed', err);
+      console.error('GET /api/dwh/productos (matriz) failed', err);
       captureException(err, auth.session.sub);
       return NextResponse.json({ error: 'Error al consultar el Data Warehouse' }, { status: 500 });
     }

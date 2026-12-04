@@ -65,14 +65,6 @@ const CATALOGO = { nivel: 'linea', rows: [{
   units: 1200, monthCount: 1, avgUnitsPerMonth: 1200, avgPrice: { bs: 0.83, usd: 0.02 }, returnRate: 0,
   clientCount: 8, posCount: 9, sharePct: 1, pareto: 'A',
 }] };
-const GRUPOS = {
-  level: 'linea',
-  columns: [{ code: 'S1', name: 'Abasto', salesBs: 3500 }, { code: 'S2', name: 'Restaurante', salesBs: 400 }, { code: '__sin_grupo__', name: 'Sin grupo', salesBs: 300 }],
-  rows: [{ label: 'Panaderia', totalBs: 4200, totalUsd: 84, cells: {
-    S1: { salesBs: 3500, salesUsd: 70, share: 3500 / 4200 }, S2: { salesBs: 400, salesUsd: 8, share: 400 / 4200 }, __sin_grupo__: { salesBs: 300, salesUsd: null, share: 300 / 4200 },
-  } }],
-};
-
 async function mockProductos(page: Page) {
   const seen: string[] = [];
   await page.route(/\/api\/dwh\/productos(\?|$)/, route => {
@@ -83,7 +75,6 @@ async function mockProductos(page: Page) {
     if (p.get('categorias') === '1') return route.fulfill({ json: { categorias: ['Congelado', 'Fresco'] } });
     if (p.get('filtros') === '1') return route.fulfill({ json: { lineas: ['Panaderia'], sublineas: [{ linea: 'Panaderia', sublinea: 'Artesanal' }], grupos: [{ code: 'S1', name: 'Abasto' }] } });
     if (p.get('section') === 'porLineaMes') return route.fulfill({ json: { rows: [], lineas: [], trendMode: 'month' } });
-    if (p.get('section') === 'grupos') return route.fulfill({ json: GRUPOS });
     if (p.get('section') === 'catalogo') return route.fulfill({ json: CATALOGO });
     return route.fulfill({ status: 400, json: { error: 'Sección no válida' } });
   });
@@ -136,33 +127,27 @@ test.describe('analitica consolidation (mocked API)', () => {
     await expect(section.getByText('Ningún cliente coincide con los filtros.')).toBeVisible();
   });
 
-  test('Productos: category filter reaches every request; master table and matrix render', async ({ adminPage }) => {
+  test('Productos: category filter reaches every request; master table renders', async ({ adminPage }) => {
     const seen = await mockProductos(adminPage);
     await adminPage.goto('/analitica?tab=productos');
     await expect(adminPage.getByRole('table', { name: 'Catálogo de productos' })).toBeVisible({ timeout: 15_000 });
     await expect(adminPage.getByTitle('Clase Pareto A')).toBeVisible();
     await expect(adminPage.getByText('8 clientes · 9 tiendas')).toBeVisible();
-    await expect(adminPage.getByRole('table', { name: 'Participación por grupo de cliente' })).toBeVisible();
-    await expect(adminPage.getByRole('columnheader', { name: 'Abasto' })).toBeVisible();
-    await expect(adminPage.getByRole('columnheader', { name: 'Sin grupo' })).toBeVisible();
-    await expect(adminPage.getByRole('cell', { name: '83%' })).toBeVisible();
     await adminPage.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('Fresco');
     await expect(adminPage).toHaveURL(/categoria=Fresco/);
-    for (const section of ['catalogo', 'grupos', 'porLineaMes']) {
+    for (const section of ['catalogo', 'porLineaMes']) {
       await expect.poll(() => seen.some(s => s.includes(`section=${section}`) && s.includes('categoria=Fresco'))).toBe(true);
     }
   });
 
-  test('Productos: the nivel switch re-scopes the master table and the matrix', async ({ adminPage }) => {
+  test('Productos: the nivel switch re-scopes the master table', async ({ adminPage }) => {
     const seen = await mockProductos(adminPage);
     await adminPage.goto('/analitica?tab=productos');
     await expect(adminPage.getByRole('table', { name: 'Catálogo de productos' })).toBeVisible({ timeout: 15_000 });
     await adminPage.getByRole('group', { name: 'Nivel' }).getByRole('button', { name: 'Sublínea' }).click();
     await expect(adminPage).toHaveURL(/nivel=sublinea/);
     await expect(adminPage).toHaveURL(/tab=productos/);
-    for (const section of ['catalogo', 'grupos']) {
-      await expect.poll(() => seen.some(s => s.includes(`section=${section}`) && s.includes('nivel=sublinea'))).toBe(true);
-    }
+    await expect.poll(() => seen.some(s => s.includes('section=catalogo') && s.includes('nivel=sublinea'))).toBe(true);
   });
 
   test('the old Histórico 2025 link opens Analítica histórica', async ({ adminPage }) => {
@@ -246,14 +231,13 @@ test.describe('analitica consolidation @mssql', () => {
     await expect(adminPage.getByText('Cumplimiento de visitas')).toBeVisible({ timeout: 30_000 });
   });
 
-  test('Productos shows the category filter, the master table and the group matrix on real data', async ({ adminPage }) => {
+  test('Productos shows the category filter and the master table on real data', async ({ adminPage }) => {
     await adminPage.goto('/analitica?tab=productos');
     const categoria = adminPage.getByRole('combobox', { name: 'Categoría', exact: true });
     await expect(categoria).toBeVisible({ timeout: 30_000 });
     await expect(adminPage.getByRole('table', { name: 'Catálogo de productos' })).toBeVisible({ timeout: 30_000 });
-    await expect(adminPage.getByRole('table', { name: 'Participación por grupo de cliente' })).toBeVisible({ timeout: 30_000 });
     await categoria.selectOption({ index: 1 });
-    await expect(adminPage.getByRole('table', { name: 'Participación por grupo de cliente' })).toBeVisible({ timeout: 30_000 });
+    await expect(adminPage.getByRole('table', { name: 'Catálogo de productos' })).toBeVisible({ timeout: 30_000 });
   });
 
   test('Analítica histórica loads with the legacy-data banner', async ({ adminPage }) => {

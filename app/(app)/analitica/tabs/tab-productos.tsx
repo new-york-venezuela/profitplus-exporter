@@ -2,21 +2,21 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Granularity } from '../lib/granularity';
-import { trendClickPatch, useProductosParams, type Nivel, type ProductosParams } from '../lib/productos-params';
+import { trendClickPatch, useProductosParams, type Nivel, type ProductosParams, type Vista } from '../lib/productos-params';
 import ControlBar from '../components/productos/control-bar';
 import MasterTable from '../components/productos/master-table';
 import BubblePlot from '../components/productos/bubble-plot';
 import TrendCard from '../components/productos/trend-card';
 import CustomerAccordion from '../components/productos/customer-accordion';
 import { useClientesBreakdown } from '../lib/use-clientes-breakdown';
-import { GroupShareMatrixTable } from '../components/productos/group-share-matrix';
+import { useSection } from '../lib/use-section';
+import { useMatrizParams } from '../lib/matriz-params';
+import MatrizPanel from '../components/productos/matriz/matriz-view';
 import type { SearchableSelectOption } from '@/lib/components/searchable-select';
 import type {
   CatalogoResponse, CatalogoRow, Currency, DateRange, UnitsByLineaResponse,
-  ProductosCategoriasResponse, ProductosFiltrosResponse, ProductosGroupShareResponse,
+  ProductosCategoriasResponse, ProductosFiltrosResponse,
 } from '../types';
-
-const NIVEL_LABEL: Record<Nivel, string> = { linea: 'Línea', sublinea: 'Sublínea', sku: 'SKU' };
 
 const NIVEL_SUBTITLE: Record<Nivel, string> = {
   linea: 'Una fila por línea de producto',
@@ -46,7 +46,7 @@ function ChartCard({ title, subtitle, actions, children }: { title: string; subt
   );
 }
 
-// The bar's item filters as query params (shared by section=catalogo and section=grupos).
+// The bar's item filters as query params (shared by section=catalogo, clientes and porLineaMes).
 function filterParams(base: Record<string, string>, p: ProductosParams): URLSearchParams {
   const params = new URLSearchParams({ ...base, nivel: p.nivel });
   if (p.tienda) params.set('tienda', p.tienda);
@@ -56,33 +56,6 @@ function filterParams(base: Record<string, string>, p: ProductosParams): URLSear
   if (p.grupo) params.set('grupo', p.grupo);
   if (p.q) params.set('q', p.q);
   return params;
-}
-
-// Fetches JSON for `url`; a stale response (the effect was cleaned up, request aborted) is ignored.
-// Loading is derived: the last settled result belongs to a different URL.
-function useSection<T>(url: string): { data: T | null; loading: boolean; error: string | null } {
-  const [settled, setSettled] = useState<{ url: string; data: T | null; error: string | null } | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    (async () => {
-      try {
-        const res = await fetch(url, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          if (!controller.signal.aborted) setSettled({ url, data: null, error: body.error ?? 'Error desconocido' });
-          return;
-        }
-        const body: T = await res.json();
-        if (!controller.signal.aborted) setSettled({ url, data: body, error: null });
-      } catch {
-        if (!controller.signal.aborted) setSettled({ url, data: null, error: 'No se pudo conectar con el servidor' });
-      }
-    })();
-    return () => controller.abort();
-  }, [url]);
-  const current = settled !== null && settled.url === url;
-  return { data: current ? settled.data : null, loading: !current, error: current ? settled.error : null };
 }
 
 // Option lists for the bar: fetched once, non-critical (a failed list just stays empty).
@@ -113,7 +86,7 @@ function ClientesPanel({ url, currency }: { url: string; currency: Currency }) {
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
 const EMPTY_FILTROS: ProductosFiltrosResponse = { lineas: [], sublineas: [], grupos: [] };
 
-export default function TabProductos({
+function CatalogoVista({
   dateRange,
   currency,
   granularity,
@@ -140,7 +113,6 @@ export default function TabProductos({
   const grupoOptions = useMemo(() => (filtros.grupos ?? []).map(g => ({ value: g.code, label: g.name })), [filtros]);
 
   const catalogoUrl = `/api/dwh/productos?${filterParams({ dateRange, section: 'catalogo', currency }, params).toString()}`;
-  const gruposUrl = `/api/dwh/productos?${filterParams({ dateRange, section: 'grupos' }, params).toString()}`;
   const trendParams = filterParams({ dateRange, section: 'porLineaMes', granularity }, params);
   const trendUrl = `/api/dwh/productos?${trendParams.toString()}`;
 
@@ -160,7 +132,6 @@ export default function TabProductos({
     return `/api/dwh/productos?${q.toString()}`;
   }
   const catalogo = useSection<CatalogoResponse>(catalogoUrl);
-  const grupos = useSection<ProductosGroupShareResponse>(gruposUrl);
   const trend = useSection<UnitsByLineaResponse>(trendUrl);
 
   // Clicking a series drills one level down (see trendClickPatch). "Otras" does nothing.
@@ -211,31 +182,6 @@ export default function TabProductos({
       </section>
 
       <ChartCard
-        title="Participación por grupo de cliente"
-        subtitle="Qué parte de las ventas brutas de cada fila va a cada grupo de cliente (grupo actual del cliente en Profit Plus) — sigue el nivel y los filtros de la barra"
-      >
-        {grupos.loading ? (
-          <div className="h-40 flex items-center justify-center text-sm text-gray-500">Cargando…</div>
-        ) : grupos.error ? (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-4 py-3">{grupos.error}</p>
-        ) : (
-          <>
-            <GroupShareMatrixTable
-              matrix={grupos.data ?? { columns: [], rows: [] }}
-              currency={currency}
-              metric={params.metric}
-              rowHeader={NIVEL_LABEL[params.nivel]}
-              open={params.matriz}
-              onToggle={() => setParams({ matriz: !params.matriz })}
-            />
-            <p className="mt-2 text-xs text-gray-400">
-              Solo ventas positivas y las 30 filas con más ventas: puede no cuadrar exactamente con la tabla de arriba.
-            </p>
-          </>
-        )}
-      </ChartCard>
-
-      <ChartCard
         title="Volumen, ventas y tendencia por fila"
         subtitle="Cada burbuja es una fila de la tabla; sigue el nivel y los filtros de la barra"
       >
@@ -258,6 +204,54 @@ export default function TabProductos({
         currency={currency}
         onSeriesClick={handleStackSegmentClick}
       />
+    </div>
+  );
+}
+
+const VISTAS: { value: Vista; label: string }[] = [{ value: 'catalogo', label: 'Catálogo' }, { value: 'matriz', label: 'Matriz' }];
+
+// Matriz view: reuses the bar's option lists (tiendas, categorías, líneas, sublíneas, grupos).
+function MatrizVista({ dateRange }: { dateRange: DateRange }) {
+  const [params, setParams] = useProductosParams();
+  const [matriz, setMatriz] = useMatrizParams();
+  const tiendas = useOnce<{ tiendas?: SearchableSelectOption[] }>('/api/dwh/productos?tiendas=1', {}).tiendas ?? [];
+  const categorias = useOnce<ProductosCategoriasResponse>('/api/dwh/productos?categorias=1', { categorias: [] }).categorias ?? [];
+  const filtros = useOnce<ProductosFiltrosResponse>('/api/dwh/productos?filtros=1', EMPTY_FILTROS);
+  const lineaOptions = useMemo(() => (filtros.lineas ?? []).map(l => ({ value: l, label: l })), [filtros]);
+  const sublineaOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const s of filtros.sublineas ?? []) {
+      if (params.lineas.length === 0 || params.lineas.includes(s.linea)) names.add(s.sublinea);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, 'es')).map(s => ({ value: s, label: s }));
+  }, [filtros, params.lineas]);
+  const grupoOptions = useMemo(() => (filtros.grupos ?? []).map(g => ({ value: g.code, label: g.name })), [filtros]);
+  return (
+    <div className="p-6 max-w-7xl">
+      <MatrizPanel
+        dateRange={dateRange} params={params} onParamsChange={setParams} matriz={matriz} onMatrizChange={setMatriz}
+        tiendas={tiendas} categorias={categorias} lineaOptions={lineaOptions} sublineaOptions={sublineaOptions} grupoOptions={grupoOptions}
+      />
+    </div>
+  );
+}
+
+export default function TabProductos(props: { dateRange: DateRange; currency: Currency; granularity: Granularity }) {
+  const [params, setParams] = useProductosParams();
+  return (
+    <div>
+      <div className="px-6 pt-4 print:hidden">
+        <div role="group" aria-label="Vista" className="inline-flex rounded overflow-hidden">
+          {VISTAS.map(v => (
+            <button key={v.value} type="button" aria-pressed={params.vista === v.value}
+              onClick={() => setParams({ vista: v.value })}
+              className={`px-3 py-1 text-sm border border-gray-200 ${params.vista === v.value ? 'bg-gray-900 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {params.vista === 'matriz' ? <MatrizVista dateRange={props.dateRange} /> : <CatalogoVista {...props} />}
     </div>
   );
 }
