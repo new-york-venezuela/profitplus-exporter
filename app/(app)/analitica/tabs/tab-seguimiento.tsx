@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import posthog from 'posthog-js';
+import { BASIS_NOUN, DEFAULT_SALES_BASIS, salesActual, salesProjection, unitsView, type SalesBasis } from '@/lib/seguimiento/basis';
 import type { HistoryPoint, RootKind, SeguimientoExcludedInvoice, SeguimientoInvoiceLine, SeguimientoResponse, SeguimientoRoot } from '@/lib/seguimiento/types';
 import { EMPTY_TARGET_ROW, QuotaEditor, saveSellerTargetField, type SellerTargetRow } from '../components/quota-editor';
 import { ExcludedSection, type ExcludedState } from '../components/seguimiento/excluded-section';
@@ -16,6 +17,11 @@ import { moneyLabel, priceLabel } from '../lib/format';
 import { WeeklyMatrix } from '../components/seguimiento/weekly-matrix';
 import type { Currency, DateRange } from '../types';
 import SellerProfile from './seller-profile';
+
+const BASIS_OPTIONS: { value: SalesBasis; label: string }[] = [
+  { value: 'neta', label: 'Netas' },
+  { value: 'bruta', label: 'Brutas' },
+];
 
 const KIND_OPTIONS: { value: RootKind; label: string }[] = [
   { value: 'vendedor', label: 'Vendedor' },
@@ -47,6 +53,7 @@ function ToggleGroup<T extends string>({ label, value, options, onChange }: {
 
 export default function TabSeguimiento({ dateRange, currency }: { dateRange: DateRange; currency: Currency }) {
   const [kind, setKind] = useState<RootKind>('vendedor');
+  const [basis, setBasis] = useState<SalesBasis>(DEFAULT_SALES_BASIS);
   const [data, setData] = useState<SeguimientoResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +157,11 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
     setKind(next);
   };
 
+  const changeBasis = (next: SalesBasis) => {
+    posthog.capture('seguimiento_basis_changed', { basis: next });
+    setBasis(next);
+  };
+
   const selectRoot = (value: string) => {
     setOpenCustomer(null);
     if (selected === value) { setSelected(null); return; }
@@ -204,6 +216,7 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
         salesRepKey={selectedSeller}
         dateRange={dateRange}
         currency={currency}
+        basis={basis}
         onBack={() => setSelectedSeller(null)}
         backLabel="Volver a Seguimiento"
       />
@@ -212,7 +225,12 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
 
   if (loading && !data && !error) return <div className="p-6 text-sm text-gray-500">Cargando…</div>;
 
-  const toggles = <ToggleGroup label="Agrupar por" value={kind} options={KIND_OPTIONS} onChange={changeKind} />;
+  const toggles = (
+    <div className="flex items-center gap-2 flex-wrap">
+      <ToggleGroup label="Base de la proyección" value={basis} options={BASIS_OPTIONS} onChange={changeBasis} />
+      <ToggleGroup label="Agrupar por" value={kind} options={KIND_OPTIONS} onChange={changeKind} />
+    </div>
+  );
   // The error renders under the header and toggles, so a grouping that fails can be switched away from.
   if (error || !data) {
     return (
@@ -246,6 +264,9 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
   };
 
   const total = data.total;
+  const totalProjection = salesProjection(total, basis);
+  const totalActual = salesActual(total, basis);
+  const totalUnits = unitsView(total, basis);
   const hasConsignment = data.roots.some(r => r.excludedSales.bs > 0);
 
   const subtitleOf = (r: SeguimientoRoot) => [
@@ -259,7 +280,7 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
         <div>
           <h2 className="text-lg font-bold text-gray-900">Seguimiento de ventas</h2>
           <p className="text-xs text-gray-500">
-            {monthLabel(data.month)} · al {data.asOf}. Ventas sin IVA; metas y estado contra las brutas proyectadas al cierre del mes; la consignación a nivel de cadena se muestra aparte.
+            {monthLabel(data.month)} · al {data.asOf}. Ventas sin IVA; metas y estado contra las ventas y unidades {BASIS_NOUN[basis]} proyectadas al cierre del mes; la consignación a nivel de cadena se muestra aparte.
           </p>
           <div className="mt-1"><MonthPaceStrip pace={data.pace} /></div>
         </div>
@@ -268,22 +289,22 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <GoalKpiCard
-          label="Ventas brutas"
-          value={moneyLabel(total.sales, currency)}
-          bar={<QuotaBar actual={total.sales} quotaUsd={total.salesQuotaUsd} projected={total.projected} currency={currency} partial={total.quotaPartial} />}
+          label={`Ventas ${BASIS_NOUN[basis]}`}
+          value={moneyLabel(totalActual.value, currency)}
+          bar={<QuotaBar actual={totalActual.value} quotaUsd={total.salesQuotaUsd} projected={totalProjection.projected} currency={currency} partial={total.quotaPartial} />}
           notes={[
             total.avgPrice ? `Precio prom. ${priceLabel(total.avgPrice, currency)}` : null,
-            hasConsignment ? `Con consignación: ${moneyLabel(addDuals(total.sales, total.excludedSales), currency)}` : null,
-            hasConsignment && total.projectedWithConsignment ? `Proyección con consignación: ${moneyLabel(total.projectedWithConsignment, currency)}` : null,
+            hasConsignment ? `Con consignación: ${moneyLabel(addDuals(totalActual.value, totalActual.excluded), currency)}` : null,
+            hasConsignment && totalProjection.withConsignment ? `Proyección ${BASIS_NOUN[basis]} con consignación: ${moneyLabel(totalProjection.withConsignment, currency)}` : null,
           ]}
         />
         <GoalKpiCard
-          label="Unidades vendidas"
-          value={units(total.units)}
-          bar={<UnitsBar actual={total.units} quota={total.unitsQuota ?? null} projected={total.projectedUnits ?? null} partial={total.unitsQuotaPartial ?? false} />}
+          label={`Unidades vendidas (${BASIS_NOUN[basis]})`}
+          value={units(totalUnits.actual)}
+          bar={<UnitsBar actual={totalUnits.actual} quota={total.unitsQuota ?? null} projected={totalUnits.projected} partial={total.unitsQuotaPartial ?? false} />}
           notes={[
-            hasConsignment && total.unitsWithConsignment != null ? `Con consignación: ${units(total.unitsWithConsignment)}` : null,
-            hasConsignment && total.projectedUnitsWithConsignment != null ? `Proyección con consignación: ${units(total.projectedUnitsWithConsignment)}` : null,
+            hasConsignment && totalUnits.withConsignment != null ? `Con consignación: ${units(totalUnits.withConsignment)}` : null,
+            hasConsignment && totalUnits.projectedWithConsignment != null ? `Proyección con consignación: ${units(totalUnits.projectedWithConsignment)}` : null,
           ]}
         />
       </div>
@@ -291,7 +312,7 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
       {data.roots.length === 0 ? (
         <div className="h-40 flex items-center justify-center text-sm text-gray-400">Sin datos para este mes.</div>
       ) : (
-        <SellerGrid roots={data.roots} total={data.total} kind={kind} currency={currency} selected={selected} onSelect={selectRoot} />
+        <SellerGrid roots={data.roots} total={data.total} kind={kind} currency={currency} basis={basis} selected={selected} onSelect={selectRoot} />
       )}
 
       <ExcludedSection
@@ -324,7 +345,7 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
               <span>Unidades: <QuotaEditor currentValue={targetsOf(root).unitsQuota} field="unitsQuota" onSave={(f, v) => saveField(root, f, v)} /></span>
             </div>
           )}
-          <WeeklyMatrix root={root} headers={data.weeks} currency={currency} />
+          <WeeklyMatrix root={root} headers={data.weeks} currency={currency} basis={basis} />
           <div>
             <h4 className="text-xs font-semibold uppercase text-gray-500 mb-1">Clientes nuevos</h4>
             <NewCustomersTable customers={root.customers} currency={currency} monthLabel={monthLabel(data.month)} amount="net" />

@@ -98,7 +98,7 @@ describe('QuotaBar', () => {
 describe('MixBar', () => {
   test('segments are proportional and labelled', () => {
     render(<MixBar visibleLines={['Panaderia', 'Pizza']} segments={[
-      { line: 'Panaderia', share: 0.75, sales: { bs: 75, usd: 1.5 } }, { line: 'Otros', share: 0.25, sales: { bs: 25, usd: 0.5 } },
+      { line: 'Panaderia', share: 0.75, sales: { bs: 75, usd: 1.5 }, returns: { bs: 0, usd: 0 } }, { line: 'Otros', share: 0.25, sales: { bs: 25, usd: 0.5 }, returns: { bs: 0, usd: 0 } },
     ]} />);
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Panaderia 75%, Otros 25%');
     expect(screen.getByTestId('mix-Panaderia').getAttribute('style')).toContain('width: 75%');

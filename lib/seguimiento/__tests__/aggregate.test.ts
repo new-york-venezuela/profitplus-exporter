@@ -98,4 +98,34 @@ describe('buildSeguimiento returns', () => {
     expect(total.units).toBe(15);
     expect(total.projected?.bs).toBeGreaterThan(1500);
   });
+
+  test('net projection scales net (brutas - devoluciones) at the same pace as the gross one', () => {
+    const { total } = buildSeguimiento(base());
+    const factor = (total.projected as { bs: number }).bs / total.sales.bs;
+    expect(total.projectedNet?.bs).toBeCloseTo(total.net.bs * factor);
+    expect(total.projectedNet?.usd).toBeCloseTo((total.net.usd as number) * factor);
+    expect(total.projectedNet!.bs).toBeLessThan(total.projected!.bs);
+    expect(total.projectedNetAttainment).toBeCloseTo((total.projectedNet!.usd as number) / 300);
+  });
+
+  test('net units, net attainment and consignment net follow brutas - devoluciones', () => {
+    const { total } = buildSeguimiento(base({
+      targets: new Map([['V1', { salesQuotaUsd: 300, weeklyVisitQuota: null, newCustomerQuota: null, unitsQuota: 30 }]]),
+    }));
+    expect(total.netUnits).toBe(14);
+    expect(total.projectedNetUnits).toBeLessThan(total.projectedUnits as number);
+    expect(total.netUnitsAttainment).toBeCloseTo(14 / 30);
+    expect(total.netAttainment).toBeCloseTo(140 / 300);
+    // Consignment root C: 20 units sold, 4 returned; money 200 USD sold, 40 returned.
+    expect(total.netUnitsWithConsignment).toBe(14 + 16);
+    expect(total.excludedNet).toEqual({ bs: 1600, usd: 160 });
+  });
+
+  test('category mix carries returns per line, so net per line adds up to the root net', () => {
+    const { total } = buildSeguimiento(base());
+    const pan = total.mix.find(s => s.line === 'Panaderia')!;
+    expect(pan.returns).toEqual({ bs: 100, usd: 10 });
+    const netBs = total.mix.reduce((s, x) => s + x.sales.bs - x.returns.bs, 0);
+    expect(netBs).toBe(total.net.bs);
+  });
 });

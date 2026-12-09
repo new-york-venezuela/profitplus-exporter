@@ -44,6 +44,20 @@ export interface RootMetrics {
   projectedAttainment: number | null;
   /** Same linear projection over sales + consignment; no attainment, the quota does not cover consignment. */
   projectedWithConsignment: Dual | null;
+  /** Linear month projection of NET sales (brutas - devoluciones); null USD when there is no usable rate, never 0. */
+  projectedNet: Dual | null;
+  projectedNetAttainment: number | null;
+  projectedNetWithConsignment: Dual | null;
+  /** Actual net (brutas - devoluciones) / sales quota; null without a goal or USD rate. */
+  netAttainment: number | null;
+  /** Net sales of the consignment roots (excluded from `net`). */
+  excludedNet: Dual;
+  /** Net units (units - returnUnits): projection, attainment vs the unit goal, and with consignment. */
+  projectedNetUnits: number | null;
+  netUnitsAttainment: number | null;
+  projectedNetUnitsAttainment: number | null;
+  netUnitsWithConsignment: number;
+  projectedNetUnitsWithConsignment: number | null;
   /** Linear month projection of units sold (sellers only / sellers + consignment). */
   /** Units sold including consignment roots (`units` excludes them). */
   unitsWithConsignment: number;

@@ -5,7 +5,8 @@ export const DEFAULT_MAX_VISIBLE_LINES = 6;
 
 export interface Dual { bs: number; usd: number | null }
 export interface LineAmount { line: string | null; sales: Dual }
-export interface MixSegment { line: string; share: number; sales: Dual }
+/** `share` is the share of brutas. `returns` is the line's devoluciones (zero Dual when none), so net = sales - returns. */
+export interface MixSegment { line: string; share: number; sales: Dual; returns: Dual }
 
 function realName(line: string | null): string | null {
   const n = line?.trim();
@@ -30,7 +31,11 @@ function addInto(acc: { bs: number; usd: number | null }, d: Dual): void {
   if (d.usd !== null) acc.usd = (acc.usd ?? 0) + d.usd;
 }
 
-export function bucketCategoryMix(lines: readonly LineAmount[], visible: readonly string[]): MixSegment[] {
+const ZERO: Dual = { bs: 0, usd: 0 };
+
+export function bucketCategoryMix(
+  lines: readonly LineAmount[], visible: readonly string[], returnLines: readonly { line: string | null; returns: Dual }[] = [],
+): MixSegment[] {
   const visibleSet = new Set(visible);
   const byLine = new Map<string, { bs: number; usd: number | null }>();
   const other = { bs: 0, usd: null as number | null };
@@ -48,9 +53,31 @@ export function bucketCategoryMix(lines: readonly LineAmount[], visible: readonl
     }
   }
   if (total <= 0) return [];
+  // Returns follow the same bucketing; a line with returns but no sales this month still gets a segment (share 0)
+  // so the net per line adds up to the root's net.
+  const retBy = new Map<string, { bs: number; usd: number | null }>();
+  const retOther = { bs: 0, usd: null as number | null };
+  for (const r of returnLines) {
+    const name = realName(r.line);
+    if (name && visibleSet.has(name)) {
+      const acc = retBy.get(name) ?? { bs: 0, usd: null };
+      addInto(acc, r.returns);
+      retBy.set(name, acc);
+    } else {
+      addInto(retOther, r.returns);
+    }
+  }
   const segments: MixSegment[] = visible
-    .filter(name => byLine.has(name))
-    .map(name => ({ line: name, share: byLine.get(name)!.bs / total, sales: byLine.get(name)! }));
-  if (other.bs > 0) segments.push({ line: OTHER_LINE_LABEL, share: other.bs / total, sales: other });
+    .filter(name => byLine.has(name) || retBy.has(name))
+    .map(name => ({
+      line: name, share: (byLine.get(name)?.bs ?? 0) / total,
+      sales: byLine.get(name) ?? { bs: 0, usd: 0 }, returns: retBy.get(name) ?? ZERO,
+    }));
+  if (other.bs > 0 || retOther.bs !== 0) {
+    segments.push({
+      line: OTHER_LINE_LABEL, share: other.bs / total, sales: other.bs > 0 ? other : { bs: 0, usd: 0 },
+      returns: retOther.bs !== 0 || retOther.usd !== null ? retOther : ZERO,
+    });
+  }
   return segments;
 }

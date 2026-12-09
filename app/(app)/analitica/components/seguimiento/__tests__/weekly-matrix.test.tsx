@@ -37,7 +37,7 @@ const rowCells = (name: string) => {
 
 describe('WeeklyMatrix', () => {
   test('columns Sem 1..5 + Total and every row of the brief', () => {
-    render(<WeeklyMatrix root={root} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     const table = screen.getByRole('table', { name: /semana/i });
     for (const name of ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5', 'Total']) {
       expect(within(table).getByRole('columnheader', { name })).toBeTruthy();
@@ -51,7 +51,7 @@ describe('WeeklyMatrix', () => {
   });
 
   test('future weeks are blank, not 0', () => {
-    render(<WeeklyMatrix root={root} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     for (const name of ['Clientes activos', 'Brutas USD', 'Netas unidades', '% activos']) {
       const cells = rowCells(name);
       expect(cells[3]).toBe('');
@@ -65,7 +65,7 @@ describe('WeeklyMatrix', () => {
       ...root, sales: { bs: 4500, usd: 90 }, units: 40, returns: { bs: 150, usd: 3 }, returnUnits: 2,
       net: { bs: 4350, usd: 87 }, netUnits: 38, avgPrice: { bs: 112.5, usd: 2.25 },
     };
-    render(<WeeklyMatrix root={totals} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={totals} headers={data.weeks} currency="usd" />);
     expect(rowCells('Brutas USD')).toEqual(['$20', '$30', '$20', '', '', '$90']);
     expect(rowCells('Brutas unidades')[5]).toBe('40');
     expect(rowCells('Devoluciones USD')[5]).toBe('$3');
@@ -82,7 +82,7 @@ describe('WeeklyMatrix', () => {
       weeks: weeks.map(w => ({ ...w, sales: noUsd(w.sales), returns: noUsd(w.returns), net: noUsd(w.net), avgPrice: null })),
       sales: noUsd(root.sales), returns: noUsd(root.returns), net: noUsd(root.net), avgPrice: null,
     };
-    render(<WeeklyMatrix root={noRate} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={noRate} headers={data.weeks} currency="usd" />);
     for (const name of ['Brutas USD', 'Devoluciones USD', 'Netas USD', 'Precio promedio']) {
       expect(rowCells(name)[5]).toBe('—');
     }
@@ -91,19 +91,19 @@ describe('WeeklyMatrix', () => {
 
   test('a week without units shows a dash as average price, never $0', () => {
     const noUnits = { ...root, weeks: weeks.map((w, i) => (i === 0 ? { ...w, units: 0, sales: { bs: 0, usd: 0 }, avgPrice: null } : w)) };
-    render(<WeeklyMatrix root={noUnits} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={noUnits} headers={data.weeks} currency="usd" />);
     expect(rowCells('Precio promedio')[0]).toBe('—');
     expect(rowCells('Precio promedio')[1]).toBe('$2.50');
   });
 
   test('a week with no USD rate shows a dash, not $0', () => {
     const noRate = { ...root, weeks: weeks.map((w, i) => (i === 0 ? { ...w, sales: { bs: 1000, usd: null }, net: { bs: 1000, usd: null } } : w)) };
-    render(<WeeklyMatrix root={noRate} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={noRate} headers={data.weeks} currency="usd" />);
     expect(rowCells('Brutas USD')[0]).toBe('—');
   });
 
   test('assigned and active customers per week, with the month total', () => {
-    render(<WeeklyMatrix root={root} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     expect(rowCells('Clientes asignados')).toEqual(['2', '2', '2', '', '', '2']);
     expect(rowCells('Clientes activos').slice(0, 3)).toEqual(['1', '2', '1']);
     expect(rowCells('% activos').slice(0, 3)).toEqual(['50.0%', '100.0%', '50.0%']);
@@ -117,7 +117,7 @@ describe('WeeklyMatrix', () => {
     // which counts assigned customers only, not the customer list.
     const extra = { ...root.customers[0], customerCode: 'C9', customerName: 'Inactivo con ventas', activeWeeks: ['2026-W41'] };
     const withExtra: SeguimientoRoot = { ...root, customers: [...root.customers, extra], customerCount: 2, activeCustomers: 1 };
-    render(<WeeklyMatrix root={withExtra} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={withExtra} headers={data.weeks} currency="usd" />);
     expect(rowCells('Clientes activos')[5]).toBe('1');
     expect(rowCells('% activos')[5]).toBe('50.0%');
   });
@@ -125,22 +125,22 @@ describe('WeeklyMatrix', () => {
   test('a response without activeCustomers (cached before it existed) shows a dash, never NaN', () => {
     const old = { ...root } as Partial<SeguimientoRoot>;
     delete old.activeCustomers;
-    render(<WeeklyMatrix root={old as SeguimientoRoot} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={old as SeguimientoRoot} headers={data.weeks} currency="usd" />);
     expect(rowCells('Clientes activos')[5]).toBe('—');
     expect(rowCells('% activos')[5]).toBe('—');
   });
 
   test('Estimado: a goal with no projected USD reads "Sin datos", not "Sin meta"', () => {
-    render(<WeeklyMatrix root={{ ...root, projected: { bs: 7700, usd: null } }} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={{ ...root, projected: { bs: 7700, usd: null } }} headers={data.weeks} currency="usd" />);
     const est = screen.getByRole('region', { name: 'Estimado' });
-    const usdLine = within(est).getByText('Proyección USD').parentElement!;
+    const usdLine = within(est).getByText('Proyección USD (brutas)').parentElement!;
     expect(within(usdLine).getByText(/meta \$100/)).toBeTruthy();
     expect(within(usdLine).getByText('Sin datos')).toBeTruthy();
     expect(within(usdLine).queryByText('Sin meta')).toBeNull();
   });
 
   test('Estimado: projected units and USD against the goal, with status', () => {
-    render(<WeeklyMatrix root={root} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     const est = screen.getByRole('region', { name: 'Estimado' });
     expect(within(est).getByText(/Proyección USD/)).toBeTruthy();
     expect(within(est).getByText('$154')).toBeTruthy();
@@ -154,14 +154,14 @@ describe('WeeklyMatrix', () => {
 
   test('Estimado for a root without goals says so, neutral, never red', () => {
     const ruta = fixtureResponse('ruta').roots[0];
-    render(<WeeklyMatrix root={ruta} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={ruta} headers={data.weeks} currency="usd" />);
     const est = screen.getByRole('region', { name: 'Estimado' });
     expect(within(est).getAllByText(/Sin meta/).length).toBeGreaterThan(0);
     expect(within(est).queryByText(/Bajo meta/)).toBeNull();
   });
 
   test('categories from the root mix, with share and projection', () => {
-    render(<WeeklyMatrix root={root} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     const cats = screen.getByRole('table', { name: 'Categorías' });
     const pan = within(cats).getByRole('rowheader', { name: 'Panaderia' }).closest('tr')!;
     // Panaderia $60 of $70 brutas; projection scales with the root's ($154 / $70)
@@ -171,7 +171,7 @@ describe('WeeklyMatrix', () => {
   });
 
   test('Estimado flags a partial goal', () => {
-    render(<WeeklyMatrix root={{ ...root, quotaPartial: true, unitsQuotaPartial: true, quotaShared: false }} headers={data.weeks} currency="usd" />);
+    render(<WeeklyMatrix basis="bruta" root={{ ...root, quotaPartial: true, unitsQuotaPartial: true, quotaShared: false }} headers={data.weeks} currency="usd" />);
     const est = screen.getByRole('region', { name: 'Estimado' });
     expect(within(est).getAllByText('Meta parcial').length).toBe(2);
   });

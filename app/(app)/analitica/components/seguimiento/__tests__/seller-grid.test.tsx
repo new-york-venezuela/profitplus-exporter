@@ -33,7 +33,7 @@ const rowOf = (name: string) => screen.getByRole('button', { name: new RegExp(na
 
 describe('SellerGrid', () => {
   test('a seller projected at 62% of the goal shows "Bajo meta" with its icon, not colour alone', () => {
-    render(<SellerGrid roots={[luis]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[luis]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const status = within(rowOf('Luis Gómez')).getAllByTestId('grid-status')[0];
     expect(status.textContent).toContain('✕');
     expect(status.textContent).toContain('Bajo meta');
@@ -44,7 +44,7 @@ describe('SellerGrid', () => {
   });
 
   test('a seller with no goal shows "Sin meta", never "Bajo meta" or 0%', () => {
-    render(<SellerGrid roots={[noGoal]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[noGoal]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const row = rowOf('Sin Meta Pérez');
     expect(within(row).getAllByText('Sin meta').length).toBeGreaterThan(0);
     expect(within(row).queryByText(/Bajo meta/)).toBeNull();
@@ -56,14 +56,14 @@ describe('SellerGrid', () => {
   });
 
   test('units are absolute, sold / goal', () => {
-    render(<SellerGrid roots={[luis]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[luis]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     // es-VE grouping (same as every other unit figure in Analítica): 1,960 / 3,200
     expect(within(rowOf('Luis Gómez')).getByText('1.960 / 3.200')).toBeTruthy();
   });
 
   test('every column of the brief is there; brutas, devoluciones (with rate) and netas all show', () => {
-    render(<SellerGrid roots={[luis]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
-    for (const name of ['Vendedor', 'Brutas', 'Devoluciones', 'Netas', 'Unidades', 'Clientes activos', 'Nuevos', 'Precio prom.', 'Proyección']) {
+    render(<SellerGrid basis="bruta" roots={[luis]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    for (const name of ['Vendedor', 'Brutas', 'Devoluciones', 'Netas', 'Unidades (brutas)', 'Clientes activos', 'Nuevos', 'Precio prom.', 'Proyección (brutas)']) {
       expect(screen.getByRole('columnheader', { name })).toBeTruthy();
     }
     const row = rowOf('Luis Gómez');
@@ -81,7 +81,7 @@ describe('SellerGrid', () => {
 
   test('a null USD amount renders a dash, never $0', () => {
     const noRate: SeguimientoRoot = { ...luis, sales: { bs: 500000, usd: null }, net: { bs: 490000, usd: null }, projected: { bs: 775000, usd: null } };
-    render(<SellerGrid roots={[noRate]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[noRate]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const row = rowOf('Luis Gómez');
     expect(row.textContent).not.toContain('$0');
     expect(within(row).getAllByText('—').length).toBeGreaterThan(0);
@@ -89,7 +89,7 @@ describe('SellerGrid', () => {
 
   test('a seller with a goal but no projected USD reads "Sin datos", not "Sin meta"', () => {
     const noRate: SeguimientoRoot = { ...luis, projected: { bs: 775000, usd: null } };
-    render(<SellerGrid roots={[noRate]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[noRate]} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const status = within(rowOf('Luis Gómez')).getAllByTestId('grid-status')[0];
     expect(status.textContent).toContain('Sin datos');
     expect(status.textContent).not.toContain('Sin meta');
@@ -98,7 +98,7 @@ describe('SellerGrid', () => {
 
   test('route rows carry no goal and no status', () => {
     const ruta = fixtureResponse('ruta');
-    render(<SellerGrid roots={ruta.roots} total={ruta.total} kind="ruta" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={ruta.roots} total={ruta.total} kind="ruta" currency="usd" selected={null} onSelect={() => {}} />);
     expect(screen.getByRole('columnheader', { name: 'Ruta' })).toBeTruthy();
     for (const label of ['Ruta 3', 'Ruta 4']) {
       const row = rowOf(label);
@@ -110,17 +110,17 @@ describe('SellerGrid', () => {
 
   test('clicking a row selects that root; the selected row is marked', async () => {
     const onSelect = mock<(v: string) => void>(() => {});
-    const { rerender } = render(<SellerGrid roots={vendedor.roots} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={onSelect} />);
+    const { rerender } = render(<SellerGrid basis="bruta" roots={vendedor.roots} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={onSelect} />);
     await userEvent.click(within(rowOf('Beto')).getByText('Ruta 4'));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith('2');
-    rerender(<SellerGrid roots={vendedor.roots} total={vendedor.total} kind="vendedor" currency="usd" selected="2" onSelect={onSelect} />);
+    rerender(<SellerGrid basis="bruta" roots={vendedor.roots} total={vendedor.total} kind="vendedor" currency="usd" selected="2" onSelect={onSelect} />);
     expect(screen.getByRole('button', { name: /Beto/ }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: /Ana/ }).getAttribute('aria-pressed')).toBe('false');
   });
 
   test('the Total row compares the sum of the sellers\' goals and is not selectable', () => {
-    render(<SellerGrid roots={vendedor.roots} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={vendedor.roots} total={vendedor.total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const total = screen.getByRole('rowheader', { name: 'Total' }).closest('tr')!;
     expect(within(total).queryByRole('button')).toBeNull();
     expect(within(total).getAllByTestId('grid-status').length).toBeGreaterThan(0);
@@ -128,7 +128,7 @@ describe('SellerGrid', () => {
 
   test('a partial or shared goal is flagged beside its status', () => {
     const total = { ...vendedor.total, quotaPartial: true, unitsQuotaPartial: false, quotaShared: false };
-    render(<SellerGrid roots={[luis]} total={total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[luis]} total={total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const totalRow = screen.getByRole('rowheader', { name: 'Total' }).closest('tr')!;
     const [brutas, , , unidades] = within(totalRow).getAllByRole('cell');
     expect(within(brutas).getByText('Meta parcial')).toBeTruthy();
@@ -139,7 +139,7 @@ describe('SellerGrid', () => {
   test('a partial units goal and a shared goal read as such', () => {
     const shared = { ...luis, quotaShared: true, quotaPartial: false, unitsQuotaPartial: false };
     const total = { ...vendedor.total, quotaPartial: false, unitsQuotaPartial: true, quotaShared: false };
-    render(<SellerGrid roots={[shared]} total={total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
+    render(<SellerGrid basis="bruta" roots={[shared]} total={total} kind="vendedor" currency="usd" selected={null} onSelect={() => {}} />);
     const totalRow = screen.getByRole('rowheader', { name: 'Total' }).closest('tr')!;
     expect(within(within(totalRow).getAllByRole('cell')[3]).getByText('Meta parcial')).toBeTruthy();
     expect(within(rowOf('Luis Gómez')).getAllByText('Meta compartida').length).toBe(2);

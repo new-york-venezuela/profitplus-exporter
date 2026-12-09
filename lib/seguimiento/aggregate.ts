@@ -81,6 +81,11 @@ export function netOf(sales: Dual, returns: Dual): Dual {
   return { bs: sales.bs - returns.bs, usd: sales.usd === null ? null : sales.usd - (returns.usd ?? 0) };
 }
 
+function projectDual(d: Dual, pace: MonthPace): Dual | null {
+  const bs = projectToMonth(d.bs, pace);
+  return bs === null ? null : { bs, usd: projectToMonth(d.usd, pace) };
+}
+
 function avgPriceOf(sales: Dual, units: number): Dual | null {
   if (!(units > 0)) return null;
   return { bs: sales.bs / units, usd: sales.usd === null ? null : sales.usd / units };
@@ -91,6 +96,7 @@ interface Row {
   consignment: boolean;
   assigned: boolean;
   lines: CustomerLineSales[];
+  returnLines: CustomerLineReturns[];
   active: Set<string>;
   sales: Dual;
   units: number;
@@ -144,23 +150,38 @@ function buildMetrics(rows: Row[], sellerKeys: string[], shared: boolean, ctx: C
   const hasUnitsGoal = quota.unitsQuota !== null && quota.unitsQuota > 0;
   const allProjectedBs = projectToMonth(allSales.bs, ctx.pace);
   const projectedWithConsignment: Dual | null = allProjectedBs === null ? null : { bs: allProjectedBs, usd: projectToMonth(allSales.usd, ctx.pace) };
+  // Net basis: same linear projection over brutas - devoluciones (returns by the devolución's own date, as everywhere in Seguimiento).
+  const net = netOf(sales, returns);
+  const projectedNet = projectDual(net, ctx.pace);
+  const excludedSales = sumDuals(rows.filter(r => r.consignment).map(r => r.sales));
+  const projectedNetUnits = projectToMonth(units - returnUnits, ctx.pace);
+  const allNetUnits = allUnits - rows.reduce((s, r) => s + r.returnUnits, 0);
+  const allNet = netOf(allSales, sumDuals(rows.map(r => r.returns)));
+  const projectedNetWithConsignment = projectDual(allNet, ctx.pace);
   return {
     customerCount: assigned.length,
     activeCustomers: assigned.filter(r => ctx.headers.some(h => !h.isFuture && r.active.has(h.yearWeek))).length,
     sellerKeys,
     sales, units,
     returns, returnUnits,
-    net: netOf(sales, returns),
+    net,
     netUnits: units - returnUnits,
     returnRate: sales.bs > 0 ? returns.bs / sales.bs : null,
     routeLabels: routeNumbers.map(n => `Ruta ${n}`),
     avgPrice: avgPriceOf(sales, units),
-    excludedSales: sumDuals(rows.filter(r => r.consignment).map(r => r.sales)),
+    excludedSales,
     salesQuotaUsd: quotaUsd,
     quotaPartial: quota.partial.sales,
     quotaShared: withGoals && shared,
     attainment: hasGoal && sales.usd !== null ? sales.usd / quotaUsd : null,
     projected, projectedWithConsignment,
+    projectedNet, projectedNetWithConsignment,
+    netAttainment: hasGoal && net.usd !== null ? net.usd / quotaUsd : null,
+    excludedNet: netOf(excludedSales, sumDuals(rows.filter(r => r.consignment).map(r => r.returns))),
+    projectedNetUnits, netUnitsWithConsignment: allNetUnits, projectedNetUnitsWithConsignment: projectToMonth(allNetUnits, ctx.pace),
+    netUnitsAttainment: hasUnitsGoal ? (units - returnUnits) / (quota.unitsQuota as number) : null,
+    projectedNetUnitsAttainment: hasUnitsGoal && projectedNetUnits !== null ? projectedNetUnits / (quota.unitsQuota as number) : null,
+    projectedNetAttainment: hasGoal && projectedNet?.usd != null ? projectedNet.usd / quotaUsd : null,
     unitsWithConsignment: allUnits,
     projectedUnits,
     unitsQuota: quota.unitsQuota,
@@ -185,7 +206,7 @@ function buildMetrics(rows: Row[], sellerKeys: string[], shared: boolean, ctx: C
         avgPrice: avgPriceOf(wSales, wUnits),
       };
     }),
-    mix: bucketCategoryMix(toLineAmounts(counted), ctx.visible),
+    mix: bucketCategoryMix(toLineAmounts(counted), ctx.visible, counted.flatMap(r => r.returnLines.map(l => ({ line: l.line, returns: l.returns })))),
     newCustomers: {
       count: assigned.filter(r => isNew(r.fact, ctx)).length,
       quota: quota.newCustomerQuota,
@@ -253,7 +274,7 @@ export function buildSeguimiento(
     const lines = linesBy.get(fact.customerCode) ?? [];
     const consignment = flagged.has(fact.customerCode);
     return {
-      fact, consignment, lines,
+      fact, consignment, lines, returnLines: returnsBy.get(fact.customerCode) ?? [],
       // A customer registered after the reference month did not exist yet in that month (matters when
       // viewing a past month); a missing registration date keeps the customer in.
       assigned: !fact.isInactive && !consignment && (fact.registeredDate === null || fact.registeredDate <= end),

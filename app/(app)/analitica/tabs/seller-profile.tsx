@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { localIsoDate } from '@/lib/local-date';
+import { BASIS_NOUN, DEFAULT_SALES_BASIS, salesActual, salesProjection, unitsView, type SalesBasis } from '@/lib/seguimiento/basis';
 import { addDuals, monthLabel, pct, units } from '../components/seguimiento/fmt';
 import { moneyLabel, usdLabel } from '../lib/format';
 import { EMPTY_TARGET_ROW, QuotaEditor, saveSellerTargetField, type SellerTargetRow } from '../components/quota-editor';
@@ -96,8 +97,9 @@ const pastDueShareOf = (cob: Seller360Response['cobranza']): number | null => {
   return (total - current) / total;
 };
 
-export default function SellerProfile({ salesRepKey, dateRange, currency, onBack, backLabel = 'Volver a Seguimiento' }: {
+export default function SellerProfile({ salesRepKey, dateRange, currency, basis = DEFAULT_SALES_BASIS, onBack, backLabel = 'Volver a Seguimiento' }: {
   salesRepKey: string;
+  basis?: SalesBasis;
   dateRange: DateRange;
   currency: Currency;
   onBack: () => void;
@@ -244,9 +246,12 @@ export default function SellerProfile({ salesRepKey, dateRange, currency, onBack
   const c = root?.compliance;
   const pastDueShare = detail ? pastDueShareOf(detail.cobranza) : null;
 
+  const projection = root ? salesProjection(root, basis) : { projected: null, attainment: null, withConsignment: null };
+  const actual = root ? salesActual(root, basis) : null;
+  const uv = root ? unitsView(root, basis) : null;
   const findings = root ? buildFindings({
-    attainment: root.attainment,
-    projectedAttainment: root.projectedAttainment,
+    attainment: actual?.attainment ?? null,
+    projectedAttainment: projection.attainment,
     weekPcts: root.weeks.filter((_, i) => !seg.weeks[i]?.isFuture).map(w => w.pct),
     overdue: c?.overdue ?? 0,
     withInterval: (c?.ok ?? 0) + (c?.overdue ?? 0),
@@ -284,38 +289,38 @@ export default function SellerProfile({ salesRepKey, dateRange, currency, onBack
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <VerdictCard
-              label="Ventas del mes"
-              value={moneyLabel(root.sales, currency)}
-              status={ratioStatus(root.attainment)}
-              chip={root.attainment === null ? 'Sin meta' : `${pct(root.attainment)} de la meta`}
+              label={`Ventas ${BASIS_NOUN[basis]} del mes`}
+              value={moneyLabel(actual!.value, currency)}
+              status={ratioStatus(actual!.attainment)}
+              chip={actual!.attainment === null ? 'Sin meta' : `${pct(actual!.attainment)} de la meta`}
               subtitle={[
                 root.salesQuotaUsd === null ? null : `Meta ${usdLabel(root.salesQuotaUsd)}`,
-                hasConsignment ? `Con consignación: ${moneyLabel(addDuals(root.sales, root.excludedSales), currency)}` : null,
+                hasConsignment ? `Con consignación: ${moneyLabel(addDuals(actual!.value, actual!.excluded), currency)}` : null,
               ].filter(Boolean).join(' · ') || undefined}
             />
             <VerdictCard
-              label="Proyección al cierre"
-              value={root.projected ? moneyLabel(root.projected, currency) : '—'}
-              status={ratioStatus(root.projectedAttainment)}
-              chip={root.projectedAttainment === null ? 'Sin meta' : `${pct(root.projectedAttainment)} de la meta`}
-              subtitle={hasConsignment && root.projectedWithConsignment ? `Con consignación: ${moneyLabel(root.projectedWithConsignment, currency)}` : undefined}
+              label={`Proyección al cierre (${BASIS_NOUN[basis]})`}
+              value={projection.projected ? moneyLabel(projection.projected, currency) : '—'}
+              status={ratioStatus(projection.attainment)}
+              chip={projection.attainment === null ? 'Sin meta' : `${pct(projection.attainment)} de la meta`}
+              subtitle={hasConsignment && projection.withConsignment ? `Con consignación: ${moneyLabel(projection.withConsignment, currency)}` : undefined}
             />
             <VerdictCard
-              label="Unidades vendidas"
-              value={units(root.units)}
-              status={ratioStatus(root.unitsAttainment ?? null)}
-              chip={root.unitsQuota ? `${pct(root.unitsAttainment ?? null)} de la meta` : 'Sin meta'}
+              label={`Unidades vendidas (${BASIS_NOUN[basis]})`}
+              value={units(uv!.actual)}
+              status={ratioStatus(uv!.attainment)}
+              chip={root.unitsQuota ? `${pct(uv!.attainment)} de la meta` : 'Sin meta'}
               subtitle={[
                 root.unitsQuota ? `Meta ${units(root.unitsQuota)}` : null,
-                hasConsignment && root.unitsWithConsignment != null ? `Con consignación: ${units(root.unitsWithConsignment)}` : null,
+                hasConsignment && uv!.withConsignment != null ? `Con consignación: ${units(uv!.withConsignment)}` : null,
               ].filter(Boolean).join(' · ') || undefined}
             />
             <VerdictCard
-              label="Proyección de unidades"
-              value={units(root.projectedUnits)}
-              status={ratioStatus(root.projectedUnitsAttainment ?? null)}
-              chip={root.unitsQuota ? `${pct(root.projectedUnitsAttainment ?? null)} de la meta` : 'Sin meta'}
-              subtitle={hasConsignment && root.projectedUnitsWithConsignment != null ? `Con consignación: ${units(root.projectedUnitsWithConsignment)}` : undefined}
+              label={`Proyección de unidades (${BASIS_NOUN[basis]})`}
+              value={units(uv!.projected)}
+              status={ratioStatus(uv!.projectedAttainment)}
+              chip={root.unitsQuota ? `${pct(uv!.projectedAttainment)} de la meta` : 'Sin meta'}
+              subtitle={hasConsignment && uv!.projectedWithConsignment != null ? `Con consignación: ${units(uv!.projectedWithConsignment)}` : undefined}
             />
             <VerdictCard
               label="Clientes activos (semana actual)"

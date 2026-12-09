@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { BASIS_NOUN, salesProjection, unitsView, type SalesBasis } from '@/lib/seguimiento/basis';
 import type { RootKind, RootMetrics, SeguimientoRoot } from '@/lib/seguimiento/types';
 import { moneyLabel, priceLabel, usdLabel } from '../../lib/format';
 import type { Currency } from '../../types';
@@ -17,14 +18,16 @@ function currentWeekIndex(total: RootMetrics): number {
 
 const muted = (text: ReactNode) => <div className="text-[11px] text-gray-500">{text}</div>;
 
-function MetricCells({ m, withGoals, weekIdx, currency }: {
-  m: RootMetrics; withGoals: boolean; weekIdx: number; currency: Currency;
+function MetricCells({ m, withGoals, weekIdx, currency, basis }: {
+  m: RootMetrics; withGoals: boolean; weekIdx: number; currency: Currency; basis: SalesBasis;
 }) {
-  // Goals are in USD and measured against brutas, at the month-end projection.
-  const salesStatus = goalStatus(m.projected?.usd, m.salesQuotaUsd);
+  // Goals are in USD and measured against the month-end projection on the selected basis (netas by default).
+  const projection = salesProjection(m, basis).projected;
+  const salesStatus = goalStatus(projection?.usd, m.salesQuotaUsd);
   const unitsQuota = m.unitsQuota ?? null;
   const hasUnitsGoal = unitsQuota !== null && unitsQuota > 0;
-  const unitsStatus = goalStatus(m.projectedUnits, unitsQuota);
+  const uv = unitsView(m, basis);
+  const unitsStatus = goalStatus(uv.projected, unitsQuota);
   const week = weekIdx >= 0 ? m.weeks[weekIdx] : undefined;
   const nc = m.newCustomers;
   const hasSalesGoal = m.salesQuotaUsd !== null && m.salesQuotaUsd > 0;
@@ -36,7 +39,7 @@ function MetricCells({ m, withGoals, weekIdx, currency }: {
         <div className="font-medium text-gray-900">{moneyLabel(m.sales, currency)}</div>
         {withGoals && (
           <div className="mt-0.5 flex flex-col items-end gap-0.5">
-            <StatusBadge status={salesStatus} title="Proyección del mes frente a la meta de ventas brutas (USD)" />
+            <StatusBadge status={salesStatus} title={`Proyección del mes frente a la meta de ventas ${BASIS_NOUN[basis]} (USD)`} />
             {hasSalesGoal && muted(`Meta ${usdLabel(m.salesQuotaUsd ?? 0)}`)}
             {salesNote && muted(salesNote)}
           </div>
@@ -48,10 +51,12 @@ function MetricCells({ m, withGoals, weekIdx, currency }: {
       </td>
       <td className="px-3 py-2 text-right align-top">{moneyLabel(m.net, currency)}</td>
       <td className="px-3 py-2 text-right align-top">
-        <div className="font-medium text-gray-900">{hasUnitsGoal ? `${units(m.units)} / ${units(unitsQuota)}` : units(m.units)}</div>
-        {withGoals && <div className="mt-0.5 flex justify-end"><StatusBadge status={unitsStatus} title="Proyección de unidades frente a la meta" /></div>}
+        <div className="font-medium text-gray-900">{hasUnitsGoal ? `${units(uv.actual)} / ${units(unitsQuota)}` : units(uv.actual)}</div>
+        {withGoals && <div className="mt-0.5 flex justify-end"><StatusBadge status={unitsStatus} title={`Proyección de unidades ${BASIS_NOUN[basis]} frente a la meta`} /></div>}
         {withGoals && unitsNote && muted(unitsNote)}
-        {muted(`dev. ${units(m.returnUnits)} · netas ${units(m.netUnits)}`)}
+        {muted(basis === 'neta'
+          ? `brutas ${units(m.units)} · dev. ${units(m.returnUnits)}`
+          : `dev. ${units(m.returnUnits)} · netas ${units(m.netUnits)}`)}
       </td>
       <td className="px-3 py-2 text-right align-top">{week ? `${week.active} / ${week.assigned}` : '—'}</td>
       <td className="px-3 py-2 text-right align-top">
@@ -59,16 +64,17 @@ function MetricCells({ m, withGoals, weekIdx, currency }: {
         {withGoals && nc.quota === null && muted('Sin meta')}
       </td>
       <td className="px-3 py-2 text-right align-top">{m.avgPrice ? priceLabel(m.avgPrice, currency) : '—'}</td>
-      <td className="px-3 py-2 text-right align-top">{m.projected ? moneyLabel(m.projected, currency) : '—'}</td>
+      <td className="px-3 py-2 text-right align-top">{projection ? moneyLabel(projection, currency) : '—'}</td>
     </>
   );
 }
 
-export function SellerGrid({ roots, total, kind, currency, selected, onSelect }: {
+export function SellerGrid({ roots, total, kind, currency, basis, selected, onSelect }: {
   roots: SeguimientoRoot[];
   total: RootMetrics;
   kind: RootKind;
   currency: Currency;
+  basis: SalesBasis;
   selected: string | null;
   onSelect: (value: string) => void;
 }) {
@@ -84,11 +90,11 @@ export function SellerGrid({ roots, total, kind, currency, selected, onSelect }:
             <th className="px-3 py-2 text-right">Brutas</th>
             <th className="px-3 py-2 text-right">Devoluciones</th>
             <th className="px-3 py-2 text-right">Netas</th>
-            <th className="px-3 py-2 text-right">Unidades</th>
+            <th className="px-3 py-2 text-right" title={`Unidades ${BASIS_NOUN[basis]} frente a la meta`}>Unidades ({BASIS_NOUN[basis]})</th>
             <th className="px-3 py-2 text-right" title="Semana actual: clientes con factura / asignados">Clientes activos</th>
             <th className="px-3 py-2 text-right">Nuevos</th>
             <th className="px-3 py-2 text-right">Precio prom.</th>
-            <th className="px-3 py-2 text-right" title="Proyección lineal de ventas brutas al cierre del mes">Proyección</th>
+            <th className="px-3 py-2 text-right" title={`Proyección lineal de ventas ${BASIS_NOUN[basis]} al cierre del mes`}>Proyección ({BASIS_NOUN[basis]})</th>
           </tr>
         </thead>
         <tbody>
@@ -107,13 +113,13 @@ export function SellerGrid({ roots, total, kind, currency, selected, onSelect }:
                   </button>
                   {kind === 'vendedor' && r.routeLabels.length > 0 && muted(r.routeLabels.join(', '))}
                 </th>
-                <MetricCells m={r} withGoals={rootsHaveGoals} weekIdx={weekIdx} currency={currency} />
+                <MetricCells m={r} withGoals={rootsHaveGoals} weekIdx={weekIdx} currency={currency} basis={basis} />
               </tr>
             );
           })}
           <tr className="border-t-2 border-gray-200 bg-gray-50 text-gray-700">
             <th scope="row" className="px-3 py-2 text-left font-semibold text-gray-900 align-top">Total</th>
-            <MetricCells m={total} withGoals weekIdx={weekIdx} currency={currency} />
+            <MetricCells m={total} withGoals weekIdx={weekIdx} currency={currency} basis={basis} />
           </tr>
         </tbody>
       </table>
