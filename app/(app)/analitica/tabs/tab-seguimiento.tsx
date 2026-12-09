@@ -290,21 +290,25 @@ export default function TabSeguimiento({ dateRange, currency }: { dateRange: Dat
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <GoalKpiCard
           label={`Ventas ${BASIS_NOUN[basis]}`}
-          value={moneyLabel(totalActual.value, currency)}
+          value={totalProjection.withConsignment ? moneyLabel(totalProjection.withConsignment, currency) : '—'}
+          caption={`Proyección al cierre${hasConsignment ? ' (con consignación)' : ''}`}
           bar={<QuotaBar actual={totalActual.value} quotaUsd={total.salesQuotaUsd} projected={totalProjection.projected} currency={currency} partial={total.quotaPartial} />}
           notes={[
+            `Real del mes (vendedores): ${moneyLabel(totalActual.value, currency)}`,
+            hasConsignment ? `Real con consignación: ${moneyLabel(addDuals(totalActual.value, totalActual.excluded), currency)}` : null,
+            hasConsignment && totalProjection.projected ? `Proyección sin consignación (contra la meta): ${moneyLabel(totalProjection.projected, currency)}` : null,
             total.avgPrice ? `Precio prom. ${priceLabel(total.avgPrice, currency)}` : null,
-            hasConsignment ? `Con consignación: ${moneyLabel(addDuals(totalActual.value, totalActual.excluded), currency)}` : null,
-            hasConsignment && totalProjection.withConsignment ? `Proyección ${BASIS_NOUN[basis]} con consignación: ${moneyLabel(totalProjection.withConsignment, currency)}` : null,
           ]}
         />
         <GoalKpiCard
           label={`Unidades vendidas (${BASIS_NOUN[basis]})`}
-          value={units(totalUnits.actual)}
+          value={units(totalUnits.projectedWithConsignment)}
+          caption={`Proyección al cierre${hasConsignment ? ' (con consignación)' : ''}`}
           bar={<UnitsBar actual={totalUnits.actual} quota={total.unitsQuota ?? null} projected={totalUnits.projected} partial={total.unitsQuotaPartial ?? false} />}
           notes={[
-            hasConsignment && totalUnits.withConsignment != null ? `Con consignación: ${units(totalUnits.withConsignment)}` : null,
-            hasConsignment && totalUnits.projectedWithConsignment != null ? `Proyección con consignación: ${units(totalUnits.projectedWithConsignment)}` : null,
+            `Real del mes (vendedores): ${units(totalUnits.actual)}`,
+            hasConsignment && totalUnits.withConsignment != null ? `Real con consignación: ${units(totalUnits.withConsignment)}` : null,
+            hasConsignment && totalUnits.projected != null ? `Proyección sin consignación (contra la meta): ${units(totalUnits.projected)}` : null,
           ]}
         />
       </div>

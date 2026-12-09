@@ -51,8 +51,8 @@ describe('TabSeguimiento', () => {
     expect(within(grid()).getByRole('button', { name: /^Beto/ })).toBeTruthy();
     expect(screen.getByText(/Día laborable 10 de 22/)).toBeTruthy();
     // the two goal KPI cards sit above the grid
-    expect(screen.getByRole('region', { name: 'Ventas brutas' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Unidades vendidas' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Ventas netas' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Unidades vendidas (netas)' })).toBeTruthy();
     expect(screen.queryByText('Visitas vencidas')).toBeNull();
     expect(screen.queryByRole('article')).toBeNull();
     // nothing selected yet: no detail
