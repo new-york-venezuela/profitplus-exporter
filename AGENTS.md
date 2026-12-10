@@ -189,6 +189,14 @@ independently; there is no shared enforcement layer to fall back on.
 Server Components use `getSession()`; API Route Handlers use
 `getSessionFromRequest(request)` instead (see Auth Flow Summary below).
 
+## Analytics submodule (`analytics/`)
+
+Python/Jupyter BI notebooks live in a separate repo, `new-york-venezuela/analytics`, mounted here as a git submodule
+(`git submodule update --init analytics`). They are **read-only** against the DWH (read-only login plus a SELECT-only guard in
+`analytics/src/pp_analytics/guard.py`). Every ETL, migration or schema change belongs in THIS repo (`migrations/dwh/`); the notebooks
+only query what the DWH already holds. Setup and conventions: `analytics/INSTRUCTIONS.md`, `analytics/AGENTS.md`. After committing
+inside the submodule, bump the pointer here (`git add analytics`).
+
 ## Module-Based Permissions
 
 Beyond `role` (`'user' | 'admin'`), individual features are gated by a
