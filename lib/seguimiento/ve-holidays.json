@@ -1,0 +1,42 @@
+{
+  "_comment": "Feriados nacionales de Venezuela (Ley Orgánica del Trabajo, art. 184). Solo días no laborables por ley: los asuetos bancarios de Sudeban (Reyes, Divina Pastora, Inmaculada, lunes bancarios) NO están. Si el Ejecutivo decreta traslados o días extra, agregarlos aquí. Cubre 2026 y 2027.",
+  "2026": {
+    "2026-01-01": "Año Nuevo",
+    "2026-02-16": "Lunes de Carnaval",
+    "2026-02-17": "Martes de Carnaval",
+    "2026-04-02": "Jueves Santo",
+    "2026-04-03": "Viernes Santo",
+    "2026-04-19": "Declaración de la Independencia",
+    "2026-05-01": "Día del Trabajador",
+    "2026-06-24": "Batalla de Carabobo",
+    "2026-07-05": "Firma del Acta de la Independencia",
+    "2026-07-24": "Natalicio de Simón Bolívar",
+    "2026-10-12": "Día de la Resistencia Indígena",
+    "2026-12-25": "Navidad"
+  },
+  "2027": {
+    "2027-01-01": "Año Nuevo",
+    "2027-01-02": "Vacaciones",
+    "2027-01-03": "Vacaciones",
+    "2027-01-04": "Vacaciones",
+    "2027-01-05": "Vacaciones",
+    "2027-01-06": "Vacaciones",
+    "2027-01-07": "Vacaciones",
+    "2027-01-08": "Vacaciones",
+    "2027-01-09": "Vacaciones",
+    "2027-01-10": "Vacaciones",
+    "2027-02-08": "Lunes de Carnaval",
+    "2027-02-09": "Martes de Carnaval",
+    "2027-03-25": "Jueves Santo",
+    "2027-03-26": "Viernes Santo",
+    "2027-04-19": "Declaración de la Independencia",
+    "2027-05-01": "Día del Trabajador",
+    "2027-06-24": "Batalla de Carabobo",
+    "2027-07-05": "Firma del Acta de la Independencia",
+    "2027-07-24": "Natalicio de Simón Bolívar",
+    "2027-10-12": "Día de la Resistencia Indígena",
+    "2027-12-24": "Nochebuena",
+    "2027-12-25": "Navidad",
+    "2027-12-31": "Fin de Año"
+  }
+}

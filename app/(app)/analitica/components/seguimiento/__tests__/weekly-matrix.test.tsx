@@ -143,11 +143,11 @@ describe('WeeklyMatrix', () => {
     render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     const est = screen.getByRole('region', { name: 'Estimado' });
     expect(within(est).getByText(/Proyección USD/)).toBeTruthy();
-    expect(within(est).getByText('$154')).toBeTruthy();
+    expect(within(est).getByText('$163')).toBeTruthy();
     expect(within(est).getByText(/meta \$100/)).toBeTruthy();
-    expect(within(est).getByText('77')).toBeTruthy();
+    expect(within(est).getByText('82')).toBeTruthy();
     expect(within(est).getByText(/meta 100/)).toBeTruthy();
-    // $154 of $100 is on goal; 77 of 100 units is below it
+    // $163 of $100 is on goal; 82 of 100 units is below it
     expect(within(est).getByText('En meta')).toBeTruthy();
     expect(within(est).getByText('Bajo meta')).toBeTruthy();
   });
@@ -164,10 +164,10 @@ describe('WeeklyMatrix', () => {
     render(<WeeklyMatrix basis="bruta" root={root} headers={data.weeks} currency="usd" />);
     const cats = screen.getByRole('table', { name: 'Categorías' });
     const pan = within(cats).getByRole('rowheader', { name: 'Panaderia' }).closest('tr')!;
-    // Panaderia $60 of $70 brutas; projection scales with the root's ($154 / $70)
+    // Panaderia $60 of $70 brutas; projection scales with the root's ($163 / $70)
     expect(within(pan).getByText('$60')).toBeTruthy();
     expect(within(pan).getByText('85.7%')).toBeTruthy();
-    expect(within(pan).getByText('$132')).toBeTruthy();
+    expect(within(pan).getByText('$140')).toBeTruthy();
   });
 
   test('Estimado flags a partial goal', () => {

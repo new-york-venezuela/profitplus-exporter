@@ -18,14 +18,14 @@ describe('iso-date', () => {
   });
 });
 
-describe('working days (weekends only)', () => {
+describe('working days (weekends and Venezuelan holidays)', () => {
   test('isWorkingDay', () => {
     expect(isWorkingDay('2026-10-02')).toBe(true);  // Friday
     expect(isWorkingDay('2026-10-03')).toBe(false); // Saturday
     expect(isWorkingDay('2026-10-04')).toBe(false); // Sunday
   });
   test('countWorkingDays is inclusive and 0 for an inverted range', () => {
-    expect(countWorkingDays('2026-10-01', '2026-10-14')).toBe(10);
+    expect(countWorkingDays('2026-10-01', '2026-10-14')).toBe(9);
     expect(countWorkingDays('2026-10-03', '2026-10-04')).toBe(0);
     expect(countWorkingDays('2026-10-14', '2026-10-01')).toBe(0);
   });
@@ -38,20 +38,20 @@ describe('working days (weekends only)', () => {
 });
 
 describe('monthPace', () => {
-  test('October 2026 has 22 working days; 10 elapsed on the 14th', () => {
+  test('October 2026 has 21 working days (Oct 12 is a holiday); 9 elapsed on the 14th', () => {
     const p = monthPace('2026-10', '2026-10-14');
-    expect(p).toMatchObject({ workingDaysInMonth: 22, workingDaysElapsed: 10, workingDaysRemaining: 12 });
-    expect(p.fractionElapsed).toBeCloseTo(10 / 22, 10);
+    expect(p).toMatchObject({ workingDaysInMonth: 21, workingDaysElapsed: 9, workingDaysRemaining: 12 });
+    expect(p.fractionElapsed).toBeCloseTo(9 / 21, 10);
   });
-  test('February 2026 has 20 working days', () => {
-    expect(monthPace('2026-02', '2026-02-28').workingDaysInMonth).toBe(20);
+  test('February 2026 has 18 working days (Carnaval 16-17)', () => {
+    expect(monthPace('2026-02', '2026-02-28').workingDaysInMonth).toBe(18);
   });
   test('asOf on a weekend does not add working days', () => {
     expect(monthPace('2026-10', '2026-10-10').workingDaysElapsed).toBe(7);
   });
   test('asOf before the month is 0 elapsed, after the month is the full month', () => {
     expect(monthPace('2026-10', '2026-09-30').workingDaysElapsed).toBe(0);
-    expect(monthPace('2026-10', '2026-11-15').workingDaysElapsed).toBe(22);
+    expect(monthPace('2026-10', '2026-11-15').workingDaysElapsed).toBe(21);
     expect(monthPace('2026-10', '2026-11-15').fractionElapsed).toBe(1);
   });
 });

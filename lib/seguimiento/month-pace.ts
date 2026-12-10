@@ -1,9 +1,22 @@
 import { addDays, daysBetween, parseIso, toIso } from './iso-date';
+import holidayData from './ve-holidays.json';
 
-// Weekends only; holidays are not modelled (spec decision "Working days").
+/** ISO date -> holiday name, flattened from ve-holidays.json (years 2026-2027). */
+export const VE_HOLIDAYS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(holidayData)
+    .filter(([key]) => /^\d{4}$/.test(key))
+    .flatMap(([, days]) => Object.entries(days as Record<string, string>)),
+);
+
+export function isHoliday(isoDate: string): boolean {
+  return isoDate in VE_HOLIDAYS;
+}
+
+// Working days = Mon-Fri minus Venezuelan national holidays (ve-holidays.json, 2026-2027).
+// Dates outside the calendar's years are treated as weekends-only.
 export function isWorkingDay(isoDate: string): boolean {
   const dow = parseIso(isoDate).getUTCDay();
-  return dow !== 0 && dow !== 6;
+  return dow !== 0 && dow !== 6 && !isHoliday(isoDate);
 }
 
 const MONTH = /^(\d{4})-(\d{2})$/;

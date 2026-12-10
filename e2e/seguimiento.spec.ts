@@ -44,7 +44,7 @@ test.describe('seguimiento (mocked API)', () => {
     const ana = grid(adminPage).getByRole('row').filter({ has: adminPage.getByRole('button', { name: /^Ana/ }) });
     await expect(ana.getByTestId('grid-status').first()).toContainText('En meta');
     await expect(ana.getByText('35 / 100')).toBeVisible();
-    await expect(adminPage.getByText(/Día laborable 10 de 22/)).toBeVisible();
+    await expect(adminPage.getByText(/Día laborable 9 de 21/)).toBeVisible();
     await expect(adminPage.getByRole('region', { name: /^Detalle de/ })).toHaveCount(0);
   });
 

@@ -65,7 +65,7 @@ describe('GET /api/dwh/seguimiento: main response', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, max-age=900');
     const body = await res.json();
     expect(body).toMatchObject({ kind: 'vendedor', month: '2026-10', asOf: '2026-10-13' });
-    expect(body.pace).toMatchObject({ workingDaysInMonth: 22, workingDaysElapsed: 9 });
+    expect(body.pace).toMatchObject({ workingDaysInMonth: 21, workingDaysElapsed: 8 });
     expect(body.roots.map((r: { label: string }) => r.label)).toEqual(['Ana', 'Beto']);
     expect(body.roots[0]).toMatchObject({ salesRepKey: '1', salesQuotaUsd: 100, targets: { salesQuotaUsd: 100 } });
     expect(body.total.salesQuotaUsd).toBe(150);            // the September row (7) is not used
@@ -77,7 +77,7 @@ describe('GET /api/dwh/seguimiento: main response', () => {
     try {
       const body = await (await call('?kind=vendedor&dateRange=30d')).json();
       expect(body.asOf).toBe('2026-10-14');
-      expect(body.pace).toMatchObject({ workingDaysElapsed: 10, workingDaysInMonth: 22 });
+      expect(body.pace).toMatchObject({ workingDaysElapsed: 9, workingDaysInMonth: 21 });
     } finally {
       setSystemTime(new Date('2026-10-14T15:00:00Z'));
     }

@@ -127,11 +127,11 @@ describe('NewCustomersChip', () => {
 });
 
 describe('MonthPaceStrip', () => {
-  test('working days elapsed and share of the month', () => {
+  test('working days elapsed and share of the month (Oct 12 is a holiday)', () => {
     render(<MonthPaceStrip pace={monthPace('2026-10', '2026-10-14')} />);
-    expect(screen.getByText(/Día laborable 10 de 22/)).toBeTruthy();
-    expect(screen.getByText(/45\.5% del mes/)).toBeTruthy();
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('45');
+    expect(screen.getByText(/Día laborable 9 de 21/)).toBeTruthy();
+    expect(screen.getByText(/42\.9% del mes/)).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42');
   });
 });
 

@@ -49,7 +49,7 @@ describe('TabSeguimiento', () => {
     expect(urls()[0]).toContain('dateRange=30d');
     expect(within(grid()).getByRole('button', { name: /^Ana/ })).toBeTruthy();
     expect(within(grid()).getByRole('button', { name: /^Beto/ })).toBeTruthy();
-    expect(screen.getByText(/Día laborable 10 de 22/)).toBeTruthy();
+    expect(screen.getByText(/Día laborable 9 de 21/)).toBeTruthy();
     // the two goal KPI cards sit above the grid
     expect(screen.getByRole('region', { name: 'Ventas netas' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Unidades vendidas (netas)' })).toBeTruthy();
@@ -59,7 +59,7 @@ describe('TabSeguimiento', () => {
     expect(screen.queryByRole('region', { name: /^Detalle de/ })).toBeNull();
   });
 
-  test('grid status: Ana projects $154 of $100 (En meta); Beto $18 of $50 (Bajo meta)', async () => {
+  test('grid status: Ana projects $163 of $100 (En meta); Beto $18 of $50 (Bajo meta)', async () => {
     await loaded();
     const anaRow = within(grid()).getByRole('button', { name: /^Ana/ }).closest('tr')!;
     expect(within(anaRow).getAllByTestId('grid-status')[0].textContent).toContain('En meta');
@@ -187,7 +187,7 @@ describe('TabSeguimiento', () => {
     expect(within(grid()).getAllByText(/^Bs\. /).length).toBeGreaterThan(0);
     const detail = await select('Ana');
     const est = within(detail).getByRole('region', { name: 'Estimado' });
-    expect(within(est).getByText('$154')).toBeTruthy();
+    expect(within(est).getByText('$163')).toBeTruthy();
     expect(within(est).getByText(/meta \$100/)).toBeTruthy();
   });
 

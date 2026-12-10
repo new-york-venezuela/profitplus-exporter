@@ -60,9 +60,9 @@ describe('SellerProfile scorecard', () => {
     await screen.findByRole('heading', { level: 1, name: 'Ana' });
     expect(within(card('Ventas del mes')).getByText('$70')).toBeTruthy();       // same as the Seguimiento root sales
     expect(within(card('Ventas del mes')).getByText('70.0% de la meta')).toBeTruthy();
-    expect(within(card('Proyección al cierre')).getByText('154.0% de la meta')).toBeTruthy();
+    expect(within(card('Proyección al cierre')).getByText('163.3% de la meta')).toBeTruthy();
     expect(within(card('Unidades vendidas')).getByText('35')).toBeTruthy();
-    expect(within(card('Proyección de unidades')).getByText('77')).toBeTruthy();   // 35 units x 22 / 10 working days
+    expect(within(card('Proyección de unidades')).getByText('82')).toBeTruthy();   // 35 units x 21 / 9 working days
     expect(within(card('Clientes activos (semana actual)')).getByText('1 de 2')).toBeTruthy();
     expect(within(card('Nuevos clientes')).getByText('1 / 1')).toBeTruthy();
     expect(within(card('Cobranza vencida')).getByText('40.0%')).toBeTruthy();    // (400 of 1000) outside the Current bucket
@@ -73,7 +73,7 @@ describe('SellerProfile scorecard', () => {
     renderProfile('1');
     await screen.findByRole('heading', { level: 1, name: 'Ana' });
     expect(within(card('Unidades vendidas')).getByText('35.0% de la meta')).toBeTruthy();       // 35 of 100
-    expect(within(card('Proyección de unidades')).getByText('77.0% de la meta')).toBeTruthy();  // 77 projected of 100
+    expect(within(card('Proyección de unidades')).getByText('81.7% de la meta')).toBeTruthy();  // 82 projected of 100
     cleanup();
     renderProfile('2');
     await screen.findByRole('heading', { level: 1, name: 'Beto' });
@@ -100,7 +100,7 @@ describe('SellerProfile scorecard', () => {
 
   test('"Qué mirar" lists the rule-based findings', async () => {
     renderProfile();
-    expect(await screen.findByText(/Va camino a cumplir la meta: proyección al 154% \(ventas al 70%\)/)).toBeTruthy();
+    expect(await screen.findByText(/Va camino a cumplir la meta: proyección al 163% \(ventas al 70%\)/)).toBeTruthy();
   });
 
   test('a seller with no customers or sales this month gets an empty state, not an error', async () => {

@@ -18,13 +18,16 @@ describe('parseRootKind / rootOf', () => {
   });
 });
 
+// Projection factor: 21 working days in Oct 2026 (Oct 12 is a holiday) / 9 elapsed on the 14th.
+const K = 21 / 9;
+
 describe('buildSeguimiento: vendedor roots', () => {
   const out = buildSeguimiento(fixtureInput('vendedor'));
   const ana = out.roots.find(r => r.label === 'Ana')!;
   const beto = out.roots.find(r => r.label === 'Beto')!;
 
   test('pace, weeks and visible lines', () => {
-    expect(out.pace).toMatchObject({ workingDaysInMonth: 22, workingDaysElapsed: 10 });
+    expect(out.pace).toMatchObject({ workingDaysInMonth: 21, workingDaysElapsed: 9 });
     expect(out.weeks.map(w => [w.yearWeek, w.isFuture])).toEqual([
       ['2026-W40', false], ['2026-W41', false], ['2026-W42', false], ['2026-W43', true], ['2026-W44', true],
     ]);
@@ -42,15 +45,15 @@ describe('buildSeguimiento: vendedor roots', () => {
     expect(ana.avgPrice).toEqual({ bs: 100, usd: 2 });
     expect(ana.salesQuotaUsd).toBe(100);
     expect(ana.attainment).toBeCloseTo(0.7, 10);
-    expect(ana.projected!.usd).toBeCloseTo(154, 10);
-    expect(ana.projectedAttainment).toBeCloseTo(1.54, 10);
-    expect(ana.projectedUnits).toBeCloseTo(35 * 2.2, 10);               // 35 units at 22 working days / 10 elapsed
+    expect(ana.projected!.usd).toBeCloseTo(70 * K, 10);
+    expect(ana.projectedAttainment).toBeCloseTo(0.7 * K, 10);
+    expect(ana.projectedUnits).toBeCloseTo(35 * K, 10);               // 35 units at 21 working days / 9 elapsed
     expect(ana.quotaShared).toBe(false);
     expect(ana.salesRepKey).toBe('1');
     expect(ana.targets).toEqual({ salesQuotaUsd: 100, weeklyVisitQuota: 2, newCustomerQuota: 1, unitsQuota: 100 });
     expect(ana.unitsQuota).toBe(100);
     expect(ana.unitsAttainment).toBeCloseTo(0.35, 10);                   // 35 of 100 units
-    expect(ana.projectedUnitsAttainment).toBeCloseTo(0.77, 10);          // 77 projected of 100
+    expect(ana.projectedUnitsAttainment).toBeCloseTo(0.35 * K, 10);      // 35 * K projected of 100
   });
 
   test('Ana: weekly activation counts customers with an invoice that ISO week; future weeks have no pct', () => {
@@ -92,12 +95,12 @@ describe('buildSeguimiento: vendedor roots', () => {
     expect(out.total.customerCount).toBe(3);
     expect(out.total.sales).toEqual({ bs: 3900, usd: 78 });
     expect(out.total.excludedSales).toEqual({ bs: 9000, usd: 180 });
-    // (3900 + 9000) Bs and (78 + 180) USD projected at 22 working days / 10 elapsed; attainment still ignores consignment.
-    expect(out.total.projectedWithConsignment!.bs).toBeCloseTo(12900 * 2.2, 6);
-    expect(out.total.projectedWithConsignment!.usd).toBeCloseTo(258 * 2.2, 6);
+    // (3900 + 9000) Bs and (78 + 180) USD projected at 21 working days / 9 elapsed; attainment still ignores consignment.
+    expect(out.total.projectedWithConsignment!.bs).toBeCloseTo(12900 * K, 6);
+    expect(out.total.projectedWithConsignment!.usd).toBeCloseTo(258 * K, 6);
     expect(out.total.unitsWithConsignment).toBe(139);
-    expect(out.total.projectedUnits).toBeCloseTo(39 * 2.2, 6);                   // sellers only (35 + 4)
-    expect(out.total.projectedUnitsWithConsignment).toBeCloseTo(139 * 2.2, 6);   // + 100 consignment units
+    expect(out.total.projectedUnits).toBeCloseTo(39 * K, 6);                   // sellers only (35 + 4)
+    expect(out.total.projectedUnitsWithConsignment).toBeCloseTo(139 * K, 6);   // + 100 consignment units
     expect(out.total.salesQuotaUsd).toBe(150);
     expect(out.total.weeks[1]).toMatchObject({ active: 2, assigned: 3 });
     expect(out.total.newCustomers).toEqual({ count: 1, quota: 1, partial: true });

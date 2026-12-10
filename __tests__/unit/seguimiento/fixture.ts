@@ -4,7 +4,7 @@ import type { RootKind, SeguimientoInvoiceLine, SeguimientoResponse } from '../.
 import type { SellerTargets } from '../../../lib/seguimiento/quotas';
 
 export const FIXTURE_MONTH = '2026-10';
-export const FIXTURE_AS_OF = '2026-10-14'; // Wednesday: 10 of 22 working days elapsed
+export const FIXTURE_AS_OF = '2026-10-14'; // Wednesday: 9 of 21 working days elapsed
 
 const cust = (o: Partial<CustomerFact> & Pick<CustomerFact, 'customerCode' | 'customerName'>): CustomerFact => ({
   isInactive: false, salesRepKey: null, salesRepName: null, zoneCode: null, routeNumber: null,
