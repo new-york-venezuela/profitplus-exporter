@@ -50,6 +50,10 @@ describe('printing the order', () => {
     expect(print).toHaveBeenCalled();
     screen.getByText(/Horneado 2026-12-14 · Entrega mar 15 · Aprobada por Ana el 13\/12\/2026/);
   });
+  test('the approver is printed once, not repeated in the heading', () => {
+    render(<TotalsView plan={approved()} patch={patch()} />);
+    expect(screen.getByText('· Aprobada por Ana').className).toContain('print:hidden');
+  });
   test('a draft has no print button', () => {
     render(<TotalsView plan={fixture()} patch={patch()} />);
     expect(screen.queryByRole('button', { name: 'Imprimir orden' })).toBeNull();

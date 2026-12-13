@@ -25,7 +25,9 @@ export function TotalsView({ plan, patch }: ViewProps) {
     <div className="flex flex-col gap-4">
       <section className={`${card} overflow-x-auto`}>
         <h2 className="p-4 text-lg font-semibold text-gray-900">
-          {approved && plan.orderNumber ? `Orden de producción ${orderLabel(plan.orderNumber)} · Aprobada por ${plan.approvedBy ?? ''}` : 'Total a hornear'}
+          {approved && plan.orderNumber
+            ? <>Orden de producción {orderLabel(plan.orderNumber)} <span className="print:hidden">· Aprobada por {plan.approvedBy ?? ''}</span></>
+            : 'Total a hornear'}
         </h2>
         {approved && (
           <p className="hidden px-4 pb-3 text-sm text-gray-800 print:block">
