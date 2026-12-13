@@ -7,6 +7,7 @@ export interface NavAccess {
   geo: boolean;
   recipes: boolean;
   statements: boolean;
+  production: boolean;
   pricing: PricingAccessLevel;
 }
 
@@ -83,6 +84,13 @@ const NAV_SECTIONS: NavSectionDef[] = [
     visible: a => a.statements,
     links: [
       { href: '/estados-de-cuenta', label: 'Estados de cuenta', description: 'Estado de cuenta de clientes en PDF.' },
+    ],
+  },
+  {
+    title: 'Producción',
+    visible: a => a.production,
+    links: [
+      { href: '/produccion', label: 'Plan de producción', description: 'Pronostica la horneada y crea la orden de producción.' },
     ],
   },
   {

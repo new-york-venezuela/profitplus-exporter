@@ -8,6 +8,7 @@ const none: NavAccess = {
   geo: false,
   recipes: false,
   statements: false,
+  production: false,
   pricing: 'none',
 };
 
@@ -15,6 +16,10 @@ const hrefs = (access: NavAccess) =>
   visibleNavSections(access).flatMap(s => s.links.map(l => l.href));
 
 describe('visibleNavSections', () => {
+  test('production link only with the production grant', () => {
+    expect(hrefs(none)).not.toContain('/produccion');
+    expect(hrefs({ ...none, production: true })).toContain('/produccion');
+  });
   test('plain user sees only reports and tools', () => {
     expect(hrefs(none)).toEqual([
       '/reports/ventas',

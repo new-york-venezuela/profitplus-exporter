@@ -6,6 +6,7 @@ import { hasDwhAccess } from '@/lib/dwh/access';
 import { hasGeoAccess } from '@/lib/geo/access';
 import { hasRecipesAccess } from '@/lib/recipes/access';
 import { hasStatementsAccess } from '@/lib/statements/access';
+import { hasProductionAccess } from '@/lib/production/access';
 import { getPricingAccessLevel } from '@/lib/pricing/access';
 import { Sidebar }    from '@/components/sidebar';
 import { PostHogProvider } from '@/components/posthog-provider';
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const canSeeMapa = await hasGeoAccess(db, session.sub, session.role);
   const canSeeRecipes = await hasRecipesAccess(db, session.sub, session.role);
   const canSeeStatements = await hasStatementsAccess(db, session.sub, session.role);
+  const canSeeProduction = await hasProductionAccess(db, session.sub, session.role);
   const pricingAccessLevel = await getPricingAccessLevel(db, session.sub, session.role);
 
   return (
@@ -38,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         2026-09-27-seller-360-dashboard-design.md Section 9.
       */}
       <div className="flex h-screen overflow-hidden print:h-auto print:overflow-visible">
-        <Sidebar user={session} canSeeInventory={canSeeInventory} canSeeAnalitica={canSeeAnalitica} canSeeMapa={canSeeMapa} canSeeRecipes={canSeeRecipes} canSeeStatements={canSeeStatements} pricingAccessLevel={pricingAccessLevel} />
+        <Sidebar user={session} canSeeInventory={canSeeInventory} canSeeAnalitica={canSeeAnalitica} canSeeMapa={canSeeMapa} canSeeRecipes={canSeeRecipes} canSeeStatements={canSeeStatements} canSeeProduction={canSeeProduction} pricingAccessLevel={pricingAccessLevel} />
         <main className="flex-1 overflow-auto bg-gray-50 print:overflow-visible print:h-auto">
           {children}
         </main>

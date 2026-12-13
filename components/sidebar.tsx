@@ -15,10 +15,11 @@ interface Props {
   canSeeMapa: boolean;
   canSeeRecipes: boolean;
   canSeeStatements: boolean;
+  canSeeProduction: boolean;
   pricingAccessLevel: PricingAccessLevel;
 }
 
-export function Sidebar({ user, canSeeInventory, canSeeAnalitica, canSeeMapa, canSeeRecipes, canSeeStatements, pricingAccessLevel }: Props) {
+export function Sidebar({ user, canSeeInventory, canSeeAnalitica, canSeeMapa, canSeeRecipes, canSeeStatements, canSeeProduction, pricingAccessLevel }: Props) {
   const pathname = usePathname();
   const router   = useRouter();
   const sections = visibleNavSections({
@@ -28,6 +29,7 @@ export function Sidebar({ user, canSeeInventory, canSeeAnalitica, canSeeMapa, ca
     geo: canSeeMapa,
     recipes: canSeeRecipes,
     statements: canSeeStatements,
+    production: canSeeProduction,
     pricing: pricingAccessLevel,
   });
 

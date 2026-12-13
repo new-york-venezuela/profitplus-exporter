@@ -7,6 +7,7 @@ import { hasDwhAccess } from '@/lib/dwh/access';
 import { hasGeoAccess } from '@/lib/geo/access';
 import { hasRecipesAccess } from '@/lib/recipes/access';
 import { hasStatementsAccess } from '@/lib/statements/access';
+import { hasProductionAccess } from '@/lib/production/access';
 import { getPricingAccessLevel } from '@/lib/pricing/access';
 import { visibleNavSections } from '@/lib/nav';
 
@@ -22,6 +23,7 @@ export default async function InicioPage() {
     geo: await hasGeoAccess(db, session.sub, session.role),
     recipes: await hasRecipesAccess(db, session.sub, session.role),
     statements: await hasStatementsAccess(db, session.sub, session.role),
+    production: await hasProductionAccess(db, session.sub, session.role),
     pricing: await getPricingAccessLevel(db, session.sub, session.role),
   });
 
