@@ -70,6 +70,17 @@ describe('production plans API', () => {
     const locked = await planById.PATCH(request('PATCH', { action: 'lines', changes: [{ lineId: plan.lines[0].id, final: 5 }] }, admin), params(String(id)));
     expect(locked.status).toBe(409);
   });
+  test('a refused duplicate keeps the saved SKU list; delete frees only never-approved drafts', async () => {
+    const draft = { ...newPlan, bakeDate: '2026-12-16', deliveryDates: ['2026-12-17'] };
+    const { id } = await (await plans.POST(request('POST', draft, admin))).json();
+    await plans.POST(request('POST', { ...draft, skus: [{ code: 'Z', name: 'Otro' }] }, admin));
+    const { readSkus } = await import('@/lib/production/repo');
+    expect(readSkus(getDb()).map(s => s.code)).toEqual(['A']);
+    expect((await planById.DELETE(request('DELETE', undefined, outsider), params(String(id)))).status).toBe(403);
+    expect((await planById.DELETE(request('DELETE', undefined, admin), params(String(id)))).status).toBe(200);
+    expect((await planById.DELETE(request('DELETE', undefined, admin), params(String(id)))).status).toBe(404);
+    expect((await planById.DELETE(request('DELETE', undefined, admin), params('1'))).status).toBe(409);
+  });
   test('400 on a bad body, 404 on an unknown plan', async () => {
     expect((await plans.POST(request('POST', { ...newPlan, skus: [] }, admin))).status).toBe(400);
     expect((await planById.GET(request('GET', undefined, admin), params('999'))).status).toBe(404);

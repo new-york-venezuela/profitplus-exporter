@@ -48,8 +48,8 @@ export async function POST(request: NextRequest) {
     const plan = buildPlan({ ...parsed, today, dataFrom, dataTo: range.to, sales, returns, customers });
 
     const db = getDb();
-    saveSkus(db, parsed.skus);
     const id = createPlan(db, plan, auth.session.name);
+    saveSkus(db, parsed.skus); // only after the plan exists: a refused duplicate changes nothing
     captureEvent(auth.session.sub, 'production_plan_created', { planId: id, skus: parsed.skus.length });
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {

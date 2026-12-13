@@ -560,7 +560,8 @@ snapshot in SQLite (`production_*` tables), so numbers never move during review.
   (`getFlaggedRootCodes`) get one line: 8-week units / 40 per delivery date. Gross units; returns are not subtracted.
 - **Opportunity**: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over the last 56 days; return warning above `RETURN_RATE_ALERT`.
 - **Typical error**: the rules replayed over the previous 8 weeks; fewer than 4 testable days is "Sin datos", never 0%.
-- Approved plans are locked (409); reopening keeps the order number. Sales are not true demand: a sold-out day looks like low demand.
+- Approved plans are locked (409); reopening keeps the order number. A draft that never had an order number can be deleted (to redo a bake date);
+  an order that existed once stays. Sales are not true demand: a sold-out day looks like low demand.
 
 ## Estados de cuenta (`/estados-de-cuenta`)
 

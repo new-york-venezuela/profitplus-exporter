@@ -3,7 +3,7 @@ import { captureEvent, captureException } from '@/lib/analytics/posthog';
 import { getDb } from '@/lib/db/sqlite';
 import { requireProductionAccess } from '@/lib/production/access';
 import {
-  approvePlan, PlanLockedError, PlanNotFoundError, readPlan, reopenPlan, setFinal, setFlag, setReviewed,
+  approvePlan, deletePlan, PlanLockedError, PlanNotFoundError, readPlan, reopenPlan, setFinal, setFlag, setReviewed,
 } from '@/lib/production/repo';
 import { parsePatch } from '@/lib/production/validators';
 
@@ -39,6 +39,23 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     captureEvent(auth.session.sub, 'production_plan_updated', { planId: id, action: patch.action });
     const plan = readPlan(db, id);
     return plan ? NextResponse.json(plan) : notFound();
+  } catch (error) {
+    if (error instanceof PlanNotFoundError) return notFound();
+    if (error instanceof PlanLockedError) return NextResponse.json({ error: error.message }, { status: 409 });
+    console.error('[production/plans/:id]', error);
+    captureException(error, auth.session.sub);
+    return NextResponse.json({ error: 'Error interno' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest, { params }: Context) {
+  const auth = await requireProductionAccess(request);
+  if (!auth.ok) return auth.response;
+  const id = Number((await params).id) || 0;
+  try {
+    deletePlan(getDb(), id);
+    captureEvent(auth.session.sub, 'production_plan_deleted', { planId: id });
+    return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof PlanNotFoundError) return notFound();
     if (error instanceof PlanLockedError) return NextResponse.json({ error: error.message }, { status: 409 });

@@ -7,7 +7,7 @@ import type { AppDb } from '@/lib/geo/routes-repo';
 import type { IsoDate, NewPlan, Plan } from './types';
 
 export class PlanNotFoundError extends Error { constructor() { super('Plan no encontrado'); } }
-export class PlanLockedError extends Error { constructor() { super('La orden está aprobada; reábrela para editarla'); } }
+export class PlanLockedError extends Error { constructor(message = 'La orden está aprobada; reábrela para editarla') { super(message); } }
 export class DuplicatePlanError extends Error {
   constructor(readonly planId: number) { super('Ya existe un plan para esa fecha de horneado'); }
 }
@@ -123,6 +123,16 @@ export function approvePlan(db: AppDb, planId: number, userName: string, now: nu
     const orderNumber = p.orderNumber ?? last + 1;
     tx.update(planT).set({ status: 'approved', orderNumber, approvedBy: userName, approvedAt: now }).where(eq(planT.id, planId)).run();
     return orderNumber;
+  });
+}
+
+/** Only a draft that never got an order number: an order that existed once stays on record. */
+export function deletePlan(db: AppDb, planId: number): void {
+  db.transaction(tx => {
+    if (findPlan(tx, planId).orderNumber !== null) {
+      throw new PlanLockedError('Solo se puede eliminar un borrador que nunca fue aprobado');
+    }
+    tx.delete(planT).where(eq(planT.id, planId)).run(); // lines, customers and flags cascade
   });
 }
 

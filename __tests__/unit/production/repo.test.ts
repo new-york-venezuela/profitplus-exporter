@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 import * as schema from '@/lib/db/schema';
 import {
-  approvePlan, createPlan, DuplicatePlanError, listPlans, PlanLockedError, PlanNotFoundError, readPlan, readSkus,
+  approvePlan, createPlan, deletePlan, DuplicatePlanError, listPlans, PlanLockedError, PlanNotFoundError, readPlan, readSkus,
   reopenPlan, saveSkus, setFinal, setFlag, setReviewed,
 } from '@/lib/production/repo';
 import type { NewPlan } from '@/lib/production/types';
@@ -83,6 +83,20 @@ describe('production repo', () => {
     setFlag(db, id, 'C1', 'A', false);
     out = readPlan(db, id)!;
     expect(out.flags).toEqual([]);
+  });
+  test('a draft that was never approved can be deleted and its date reused', () => {
+    const id = createPlan(db, plan(), 'Ana');
+    deletePlan(db, id);
+    expect(readPlan(db, id)).toBeNull();
+    expect(createPlan(db, plan(), 'Ana')).toBeGreaterThan(0);
+  });
+  test('a plan with an order number cannot be deleted, even reopened', () => {
+    const id = createPlan(db, plan(), 'Ana');
+    approvePlan(db, id, 'Ana', 1);
+    expect(() => deletePlan(db, id)).toThrow(PlanLockedError);
+    reopenPlan(db, id);
+    expect(() => deletePlan(db, id)).toThrow(PlanLockedError);
+    expect(() => deletePlan(db, 999)).toThrow(PlanNotFoundError);
   });
   test('unknown plan', () => {
     expect(readPlan(db, 999)).toBeNull();

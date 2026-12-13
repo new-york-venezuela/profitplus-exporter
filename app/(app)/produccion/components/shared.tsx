@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Plan } from '@/lib/production/types';
 import type { Patch } from '@/lib/production/validators';
 
@@ -16,6 +16,24 @@ export const secondaryButton = 'rounded-md border border-gray-500 bg-white px-4 
 export const table = 'w-full text-sm tabular-nums';
 export const th = 'border-b border-gray-200 bg-gray-50 px-3 py-2 text-right text-xs font-semibold text-gray-600 first:text-left';
 export const td = 'border-b border-gray-200 px-3 py-2 text-right first:text-left';
+
+/** Ignores repeat clicks while the first one is still being saved. Only the clicked action is held back. */
+export function useSingleFlight() {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<unknown>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+  return { busy, run };
+}
 
 /** Saves on blur. Blank means 0; anything that is not a whole number of 0 or more is discarded. */
 export function QuantityInput({ label, value, suggested, onSave }: {

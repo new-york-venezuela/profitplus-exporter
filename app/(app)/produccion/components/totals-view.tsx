@@ -2,9 +2,10 @@
 
 import { totalsOf } from '@/lib/production/view';
 import { orderLabel } from './setup-form';
-import { card, primaryButton, QuantityInput, secondaryButton, shortDay, table, td, th, type ViewProps } from './shared';
+import { card, primaryButton, QuantityInput, secondaryButton, shortDay, table, td, th, useSingleFlight, type ViewProps } from './shared';
 
 export function TotalsView({ plan, patch }: ViewProps) {
+  const { busy, run } = useSingleFlight();
   const rows = totalsOf(plan);
   const approved = plan.status === 'approved';
   const pending = plan.customers.filter(c => !c.reviewed).length;
@@ -89,8 +90,8 @@ export function TotalsView({ plan, patch }: ViewProps) {
       <div className="flex flex-wrap items-center justify-end gap-3">
         {!approved && pending > 0 && <span className="text-sm text-gray-600">{pending} clientes sin revisar usan la cantidad sugerida.</span>}
         {approved
-          ? <button type="button" className={secondaryButton} onClick={() => patch({ action: 'reopen' })}>Reabrir plan</button>
-          : <button type="button" className={primaryButton} onClick={() => patch({ action: 'approve' })}>Aprobar y crear orden</button>}
+          ? <button type="button" className={secondaryButton} disabled={busy} onClick={() => run(() => patch({ action: 'reopen' }))}>Reabrir plan</button>
+          : <button type="button" className={primaryButton} disabled={busy} onClick={() => run(() => patch({ action: 'approve' }))}>Aprobar y crear orden</button>}
       </div>
     </div>
   );

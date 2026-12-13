@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { RETURN_RATE_ALERT } from '@/lib/productos/thresholds';
 import { queueOf } from '@/lib/production/view';
-import { card, primaryButton, QuantityInput, secondaryButton, shortDay, table, td, th, type ViewProps } from './shared';
+import { card, primaryButton, QuantityInput, secondaryButton, shortDay, table, td, th, useSingleFlight, type ViewProps } from './shared';
 
 export function ReviewView({ plan, patch }: ViewProps) {
   const [seller, setSeller] = useState('');
   const [selected, setSelected] = useState(() => queueOf(plan)[0]?.code ?? '');
   const readOnly = plan.status === 'approved';
+  const { busy, run } = useSingleFlight();
   const queue = queueOf(plan).filter(q => seller === '' || q.sellerName === seller);
   const sellers = [...new Set(plan.customers.map(c => c.sellerName))].sort();
   const customer = plan.customers.find(c => c.code === selected) ?? plan.customers.find(c => c.code === queue[0]?.code);
@@ -118,7 +119,7 @@ export function ReviewView({ plan, patch }: ViewProps) {
         </table>
         {!readOnly && (
           <div className="flex justify-end p-4">
-            <button type="button" className={primaryButton} onClick={markAndAdvance}>Revisado, siguiente</button>
+            <button type="button" className={primaryButton} disabled={busy} onClick={() => run(markAndAdvance)}>Revisado, siguiente</button>
           </div>
         )}
       </section>

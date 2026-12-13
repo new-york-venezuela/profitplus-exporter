@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { defaultDeliveryDates } from '@/lib/production/calendar';
 import type { PlanSummary } from '@/lib/production/repo';
 
 interface Options {
@@ -17,6 +18,7 @@ export function SetupForm({ onOpen }: { onOpen: (id: number) => void }) {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existing, setExisting] = useState<number | null>(null);
 
   useEffect(() => {
     fetch('/api/production/options').then(async res => {
@@ -33,6 +35,7 @@ export function SetupForm({ onOpen }: { onOpen: (id: number) => void }) {
     if (!options) return;
     setBusy(true);
     setError(null);
+    setExisting(null);
     try {
       const res = await fetch('/api/production/plans', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -40,13 +43,22 @@ export function SetupForm({ onOpen }: { onOpen: (id: number) => void }) {
       });
       const data = await res.json();
       if (res.ok) onOpen(data.id);
-      else if (data.planId) onOpen(data.planId);
-      else setError(data.error);
+      else {
+        setError(data.error);
+        setExisting(data.planId ?? null);
+      }
     } catch {
       setError('Error de red');
     } finally {
       setBusy(false);
     }
+  }
+
+  function changeBakeDate(value: string) {
+    setBakeDate(value);
+    setError(null);
+    setExisting(null);
+    try { setDates(defaultDeliveryDates(value)); } catch { /* half-typed date: keep the current deliveries */ }
   }
 
   const toggle = (code: string) => setSelected(prev => {
@@ -65,14 +77,18 @@ export function SetupForm({ onOpen }: { onOpen: (id: number) => void }) {
         <div className="flex flex-wrap items-end gap-4">
           <label className="text-sm text-gray-700">
             Fecha de horneado
-            <input type="date" className={field} value={bakeDate} onChange={e => setBakeDate(e.target.value)} />
+            <input type="date" className={field} value={bakeDate} onChange={e => changeBakeDate(e.target.value)} />
           </label>
           {dates.map((d, i) => (
-            <label key={i} className="text-sm text-gray-700">
-              Entrega {i + 1}
-              <input type="date" className={field} value={d}
-                onChange={e => setDates(prev => prev.map((x, j) => (j === i ? e.target.value : x)))} />
-            </label>
+            <div key={i} className="flex items-end gap-1">
+              <label className="text-sm text-gray-700">
+                Entrega {i + 1}
+                <input type="date" className={field} value={d}
+                  onChange={e => setDates(prev => prev.map((x, j) => (j === i ? e.target.value : x)))} />
+              </label>
+              <button type="button" aria-label={`Quitar entrega ${i + 1}`} className="min-h-10 px-2 text-gray-600"
+                onClick={() => setDates(prev => prev.filter((_, j) => j !== i))}>×</button>
+            </div>
           ))}
           <button type="button" className="text-sm text-blue-700 underline min-h-11" onClick={() => setDates(prev => [...prev, ''])}>Añadir entrega</button>
         </div>
@@ -94,6 +110,12 @@ export function SetupForm({ onOpen }: { onOpen: (id: number) => void }) {
         </fieldset>
 
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {existing !== null && (
+          <p className="text-sm text-gray-700">
+            Para rehacerlo, ábrelo y elimina el borrador.{' '}
+            <button type="button" className="text-blue-700 underline" onClick={() => onOpen(existing)}>Abrir plan existente</button>
+          </p>
+        )}
         <button type="button" onClick={generate} disabled={busy || selected.size === 0}
           className="self-start rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? 'Generando…' : 'Generar sugerencia'}

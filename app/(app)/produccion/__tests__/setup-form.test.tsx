@@ -2,6 +2,7 @@ import { screen } from '../../../../test/dom-setup';
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
+const { default: userEvent } = await import('@testing-library/user-event');
 const { SetupForm } = await import('../components/setup-form');
 
 const options = {
@@ -30,13 +31,30 @@ describe('SetupForm', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(7));
     expect(posted).toEqual([{ bakeDate: '2026-12-14', deliveryDates: ['2026-12-15', '2026-12-16'], skus: [{ code: 'A', name: 'Pan Blanco' }] }]);
   });
-  test('a duplicate bake date opens the existing plan', async () => {
-    postResponse = { status: 409, body: { error: 'Ya existe', planId: 3 } };
+  test('a duplicate bake date is announced, not silently opened', async () => {
+    postResponse = { status: 409, body: { error: 'Ya existe un plan para esa fecha de horneado', planId: 3 } };
     const onOpen = mock((_id: number) => {});
     render(<SetupForm onOpen={onOpen} />);
     await waitFor(() => screen.getByLabelText('Pan Blanco'));
     fireEvent.click(screen.getByRole('button', { name: 'Generar sugerencia' }));
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(3));
+    await waitFor(() => screen.getByText('Ya existe un plan para esa fecha de horneado'));
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir plan existente' }));
+    expect(onOpen).toHaveBeenCalledWith(3);
+  });
+  test('changing the bake date resets the delivery dates', async () => {
+    render(<SetupForm onOpen={() => {}} />);
+    await waitFor(() => screen.getByLabelText('Pan Blanco'));
+    await userEvent.clear(screen.getByLabelText('Fecha de horneado'));
+    await userEvent.type(screen.getByLabelText('Fecha de horneado'), '2026-12-18');
+    await waitFor(() => expect((screen.getByLabelText('Entrega 1') as HTMLInputElement).value).toBe('2026-12-21'));
+    expect(screen.queryByLabelText('Entrega 2')).toBeNull();
+  });
+  test('a delivery date can be removed', async () => {
+    render(<SetupForm onOpen={() => {}} />);
+    await waitFor(() => screen.getByLabelText('Pan Blanco'));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar entrega 2' }));
+    expect(screen.queryByLabelText('Entrega 2')).toBeNull();
   });
   test('shows the server error', async () => {
     postResponse = { status: 500, body: { error: 'No se pudo generar la sugerencia' } };

@@ -17,6 +17,11 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
   const [error, setError] = useState<string | null>(null);
   // Saves run one at a time so an older response never overwrites a newer plan.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Quantities that never reached the server. Kept until the planner acknowledges, so a later success cannot hide them.
+  const unsaved = useRef(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const deleting = useRef(false);
 
   useEffect(() => {
     fetch(`/api/production/plans/${planId}`).then(async res => {
@@ -29,18 +34,25 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
 
   const patch = useCallback((p: Patch): Promise<boolean> => {
     const run = async () => {
+      if (unsaved.current && (p.action === 'approve' || p.action === 'reviewed')) return false;
+      const failed = (message: string) => {
+        if (p.action === 'lines') {
+          unsaved.current = true;
+          setSaveError(message);
+        } else setError(message);
+        return false;
+      };
       try {
         const res = await fetch(`/api/production/plans/${planId}`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p),
         });
         const data = await res.json();
-        if (!res.ok) { setError(data.error); return false; }
+        if (!res.ok) return failed(data.error);
         setPlan(data);
         setError(null);
         return true;
       } catch {
-        setError('Error de red: el cambio no se guardó');
-        return false;
+        return failed('Error de red: el cambio no se guardó');
       }
     };
     const next = queue.current.then(run);
@@ -48,10 +60,35 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
     return next;
   }, [planId]);
 
+  function acknowledge() {
+    unsaved.current = false;
+    setSaveError(null);
+  }
+
+  async function remove() {
+    if (deleting.current) return;
+    deleting.current = true;
+    try {
+      const res = await fetch(`/api/production/plans/${planId}`, { method: 'DELETE' });
+      if (res.ok) onBack();
+      else setError((await res.json()).error);
+    } catch {
+      setError('Error de red');
+    } finally {
+      deleting.current = false;
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <button type="button" className="self-start text-sm text-blue-700 underline" onClick={onBack}>← Planes</button>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {saveError && (
+        <p role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          <span>Una cantidad no se guardó ({saveError}). Vuelve a escribirla antes de continuar.</span>
+          <button type="button" className="underline" onClick={acknowledge}>Entendido</button>
+        </p>
+      )}
       {plan && (
         <>
           <PlanBanner plan={plan} />
@@ -66,6 +103,19 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
           {tab === 'review' && <ReviewView plan={plan} patch={patch} />}
           {tab === 'totals' && <TotalsView plan={plan} patch={patch} />}
           {tab === 'notices' && <NoticesView plan={plan} />}
+          {plan.status === 'draft' && plan.orderNumber === null && (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {confirming ? (
+                <>
+                  <span className="text-gray-800">¿Eliminar este borrador? Se pierden las cantidades y las marcas.</span>
+                  <button type="button" className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white" onClick={remove}>Sí, eliminar</button>
+                  <button type="button" className="underline" onClick={() => setConfirming(false)}>Cancelar</button>
+                </>
+              ) : (
+                <button type="button" className="text-red-700 underline" onClick={() => setConfirming(true)}>Eliminar borrador</button>
+              )}
+            </div>
+          )}
         </>
       )}
       {!plan && !error && <p role="status" className="text-sm text-gray-600">Cargando…</p>}
