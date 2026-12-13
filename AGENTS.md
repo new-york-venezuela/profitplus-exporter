@@ -87,6 +87,7 @@ lib/
   customer-mapping/erp.ts, apply.ts, runs-repo.ts — ERP gateway (pApi* writes), apply/rollback orchestration, SQLite run snapshots; route procs pApiInsertarZona / pApiActualizarRutaCliente / pApiRestaurarRutaCliente
   customer-mapping/dwh.ts  — restate loads (runs the full `INCREMENTAL_LOAD` batch from lib/dwh/incremental-load-sql.ts, same as `dwh:incremental-load` minus recipe-cost snapshots), seller and route/frequency verification against the DWH
   cxc/                     — CxC retenciones: retentions.ts (pure rules: expected 75% of IVA, split, monthsLate, DSO), retention-overview.ts + clientes-rows.ts (pure assembly for /api/dwh/cxc), reconcile.ts; see "CxC retenciones"
+  production/              — production planning: calendar, forecast, insights (pure), queries (DWH), build, repo (SQLite), validators, access, view; see "Producción"
   statements/              — AR statement PDF: types.ts, build-statement.ts (pure: sign mapping, USD rate, aging), repo.ts (ERP reads, read-only), render-pdf.ts (pdfkit), generate.ts, batch.ts (CLI loop), access.ts (hasStatementsAccess/requireStatementsAccess); see "Estados de cuenta"
   purchase-prices/         — "Precios de insumos": rules.ts (pure pricing), rates.ts, build.ts (PriceTable), mapping.ts (+ draft.ts), erp-reader.ts, load.ts, workbook.ts, legacy-pool.ts (CLI only); dwh-sync.ts / dwh-reader.ts / dwh-view.ts / stats.ts (the DWH-backed tab); see "Precios de insumos"
   credit-terms/            — csv.ts (reader of data/credit-terms/2026-10.csv), plan.ts (pure), erp.ts (pApi* gateway), apply.ts (apply/rollback), report.ts; see "Credit terms"
@@ -118,6 +119,9 @@ app/api/mapa/              — customer-map API (clientes, ubicacion, rutas, zon
   app/api/mapa/zonas/      — sales-area writes (POST, [id] PATCH/DELETE); areas are read via /api/mapa/clientes
 
 app/api/statements/        — AR statement API: customers (picker list), [co_cli] (PDF download), gated on 'statements'
+app/api/production/       — options, plans, plans/[id], gated on 'production'
+app/(app)/produccion/     — setup, customer review, totals/order, seller notices
+
 scripts/export-statements.ts — bun run statements:export --out <folder>, one PDF per customer with net BSD balance > 0
 
 app/api/pricing/           — pricing API (segments, customers, assignments, price-lists, lists/[coPrecio]/rates|export,
@@ -202,7 +206,7 @@ inside the submodule, bump the pointer here (`git add analytics`).
 Beyond `role` (`'user' | 'admin'`), individual features are gated by a
 **module grant** stored in the `user_modules` SQLite table
 (`lib/db/schema.ts`): one row per `(userId, module)` pair. Modules today: `'inventory'`, `'dwh'`
-(gates `/analitica`), `'recipes'` (gates `/recetas`), `'statements'` (gates `/estados-de-cuenta`; `lib/statements/access.ts`), `'geo'` (gates `/mapa`; `lib/geo/access.ts` exports
+(gates `/analitica`), `'recipes'` (gates `/recetas`), `'statements'` (gates `/estados-de-cuenta`; `lib/statements/access.ts`), `'production'` (gates `/produccion`; `lib/production/access.ts`), `'geo'` (gates `/mapa`; `lib/geo/access.ts` exports
 `hasGeoAccess`, `requireGeoAccess`), plus `'pricing_view'`/`'pricing_edit'`
 (see `lib/pricing/access.ts`). Pricing semantics: `pricing_view` is enough for GETs, `pricing_edit` is
 required for every write (edit implies view, admins have both); the email alert settings are admin-only.
@@ -543,6 +547,20 @@ Splits each open FACT into subtotal, IVA and retención. Spec: `docs/superpowers
 - "Facturas sin retención" = open FACT of an agent with IVA > 0 and no retención registered (an all-exempt invoice is not counted).
 - `/api/dwh/cxc`: `retention` block (latest snapshot + cohorts) and `section=clientes` (one row per casa matriz or store with its open invoices). Snapshots taken before 0047 have NULL retención columns: the UI shows "Sin datos" and `invoicesWithoutRetention` is `null`, never 0. **Every Fact_AR_Snapshot USD figure (CxC aging, saldo total, top debtors, concentration, Resumen's CxC cards, Vendedor 360 cobranza, and the retención amounts) is valued at each document's OWN invoice-date rate** via `arInvoiceRateJoin` (`Fact_ExchangeRate` on `Fact_AR_Snapshot.InvoiceDate`), exactly as the ERP shows each document (D007970: Bs 118.811,86 / 473,92 = $250,70). This replaces the earlier snapshot-date exception; never value AR at the snapshot date's rate. `0048` backfills `InvoiceDate` on snapshots taken before 0047 (documents gone from the ERP stay "Sin datos"). "Efectivo esperado" = saldo total (every non-credit-note document) minus "Retenciones por recibir", so the two cards always add up to the saldo total. No usable rate = "Sin datos". CxC retention amounts show two decimals.
 - The weekday-by-vencimiento chart no longer exists. `bun run cxc:reconcile` (read-only) compares the latest snapshot with the live ERP; run it after `dwh:snapshot-load` (which now also runs `Load_Fact_Invoice_Retention`).
+
+## Producción (`/produccion`)
+
+Forecasts one bake from sales history and stores the production order. Spec: `docs/superpowers/specs/2026-12-13-production-planning-design.md`.
+The DWH is read only when a plan is created (`POST /api/production/plans`); the suggestion, per-customer context and typical error are saved as a
+snapshot in SQLite (`production_*` tables), so numbers never move during review. One plan per bake date. Nothing is written to Profit Plus or the DWH.
+
+- **Dates**: bake Mon -> deliver Tue + Wed, Wed -> Thu + Fri, Fri -> Mon (editable). Invoice date is taken as delivery date.
+- **Suggestion** (`lib/production/forecast.ts`): window = last 8 non-holiday same weekdays. A customer invoiced on at least half of them is
+  regular and gets the median units of the invoiced days. Everyone else is summed into the editable `otros` line. Consignment chains
+  (`getFlaggedRootCodes`) get one line: 8-week units / 40 per delivery date. Gross units; returns are not subtracted.
+- **Opportunity**: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over the last 56 days; return warning above `RETURN_RATE_ALERT`.
+- **Typical error**: the rules replayed over the previous 8 weeks; fewer than 4 testable days is "Sin datos", never 0%.
+- Approved plans are locked (409); reopening keeps the order number. Sales are not true demand: a sold-out day looks like low demand.
 
 ## Estados de cuenta (`/estados-de-cuenta`)
 

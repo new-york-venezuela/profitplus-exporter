@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Plan } from '@/lib/production/types';
 import type { Patch } from '@/lib/production/validators';
 
@@ -22,7 +22,12 @@ export function QuantityInput({ label, value, suggested, onSave }: {
   label: string; value: number; suggested: number; onSave: (n: number) => Promise<boolean>;
 }) {
   const [text, setText] = useState(String(value));
-  useEffect(() => { setText(String(value)); }, [value]);
+  // Re-sync when the saved value changes underneath the field (adjusting state during render, not in an effect).
+  const [saved, setSaved] = useState(value);
+  if (saved !== value) {
+    setSaved(value);
+    setText(String(value));
+  }
 
   async function commit() {
     const raw = text.trim();
