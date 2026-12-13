@@ -9,7 +9,7 @@ export function NoticesView({ plan }: { plan: Plan }) {
   const [copied, setCopied] = useState('');
   const notices = noticesOf(plan);
   if (notices.length === 0) {
-    return <p className="text-sm text-gray-600">Marca oportunidades mientras revisas clientes y aparecerán aquí, agrupadas por vendedor.</p>;
+    return <p className="text-sm text-gray-600">Marca tiendas en Cantidades u Oportunidades y aparecerán aquí, agrupadas por vendedor.</p>;
   }
 
   async function copy(seller: string, text: string) {

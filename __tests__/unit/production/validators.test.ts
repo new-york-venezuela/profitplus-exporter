@@ -28,14 +28,13 @@ describe('parseNewPlan', () => {
 describe('parsePatch', () => {
   test('quantities are whole numbers of 0 or more', () => {
     for (const final of [-1, 2.5, '3', null, 1e9]) {
-      expect(err(parsePatch({ action: 'lines', changes: [{ lineId: 1, final }] }))).toBe(true);
+      expect(err(parsePatch({ action: 'quantity', sku: 'A', final }))).toBe(true);
     }
-    expect(parsePatch({ action: 'lines', changes: [{ lineId: 1, final: 0 }] })).toEqual({ action: 'lines', changes: [{ lineId: 1, final: 0 }] });
+    expect(parsePatch({ action: 'quantity', sku: 'A', final: 0 })).toEqual({ action: 'quantity', sku: 'A', final: 0 });
   });
   test('other actions', () => {
     expect(parsePatch({ action: 'approve' })).toEqual({ action: 'approve' });
     expect(parsePatch({ action: 'flag', customerCode: 'C1', sku: 'A', on: true })).toEqual({ action: 'flag', customerCode: 'C1', sku: 'A', on: true });
-    expect(err(parsePatch({ action: 'reviewed', customerCodes: [], reviewed: true }))).toBe(true);
     expect(err(parsePatch({ action: 'borrar' }))).toBe(true);
   });
 });

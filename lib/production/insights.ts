@@ -1,13 +1,9 @@
 import { buildPeerContext, expectedUnits, flagOf } from '@/lib/productos/matriz-expected';
 import { addDays } from '@/lib/seguimiento/iso-date';
-import { windowDates } from './calendar';
-import { suggest, type SuggestInput } from './forecast';
-import type { Customer, IsoDate, SaleDay, SkuContext } from './types';
+import type { Customer, IsoDate, Opportunity, SaleDay, SkuContext } from './types';
 
 const CONTEXT_DAYS = 56;
 const CONTEXT_WEEKS = 8;
-const REPLAY_WEEKS = 8;
-const MIN_POINTS = 4;
 
 const key = (customer: string, sku: string) => `${customer}|${sku}`;
 
@@ -49,28 +45,18 @@ export function customerContext(input: {
   })]));
 }
 
-/** Replays `suggest` on past delivery days (same weekdays), each with only the data available the day before. */
-export function typicalErrors(input: SuggestInput): Record<string, number | null> {
-  const points = new Map<string, number[]>(input.skus.map(s => [s, []]));
-  const active = new Set(input.customers.filter(c => !c.inactive).map(c => c.code));
-  for (const delivery of input.deliveryDates) {
-    // The last weeks that have data, however far ahead the delivery date is.
-    for (const date of windowDates(delivery, input.through, input.dataFrom, REPLAY_WEEKS)) {
-      const actual = new Map<string, number>();
-      for (const s of input.sales) {
-        if (s.date === date && active.has(s.customerCode)) actual.set(s.sku, (actual.get(s.sku) ?? 0) + s.units);
-      }
-      // Without an earlier same weekday there is nothing to judge the rule with.
-      if (actual.size === 0 || addDays(date, -7) < input.dataFrom) continue;
-      const lines = suggest({ ...input, deliveryDates: [date], through: addDays(date, -1) });
-      for (const sku of input.skus) {
-        const real = actual.get(sku) ?? 0;
-        if (real <= 0) continue;
-        const suggested = lines.reduce((t, l) => (l.sku === sku ? t + l.suggested : t), 0);
-        points.get(sku)!.push(Math.abs(suggested - real) / real);
-      }
-    }
-  }
-  return Object.fromEntries([...points].map(([sku, list]) =>
-    [sku, list.length < MIN_POINTS ? null : list.reduce((t, v) => t + v, 0) / list.length]));
+/** Direct stores buying under half of what similar stores do, with the seller to tell. */
+export function opportunitiesOf(input: {
+  customers: Customer[]; sales: SaleDay[]; returns: SaleDay[]; skus: string[]; through: IsoDate;
+}): Opportunity[] {
+  const since = addDays(input.through, -(CONTEXT_DAYS - 1));
+  const recent = new Set(input.sales.filter(s => s.date >= since && s.date <= input.through).map(s => s.customerCode));
+  const stores = input.customers.filter(c => !c.inactive && c.consignmentRoot === null && recent.has(c.code));
+  const context = customerContext({ ...input, codes: stores.map(c => c.code) });
+  return stores
+    .flatMap(c => context.get(c.code)!.filter(x => x.opportunity).map(x => ({
+      customerCode: c.code, name: c.name, sellerName: c.sellerName, sku: x.sku,
+      weekly: x.weekly, similar: x.similar, returnRate: x.returnRate,
+    })))
+    .sort((a, b) => (b.similar! - b.weekly) - (a.similar! - a.weekly) || a.name.localeCompare(b.name));
 }

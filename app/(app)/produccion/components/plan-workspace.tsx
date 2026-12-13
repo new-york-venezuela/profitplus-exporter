@@ -5,15 +5,15 @@ import type { Plan } from '@/lib/production/types';
 import type { Patch } from '@/lib/production/validators';
 import { NoticesView } from './notices-view';
 import { PlanBanner } from './plan-banner';
-import { ReviewView } from './review-view';
-import { TotalsView } from './totals-view';
+import { OpportunitiesView } from './opportunities-view';
+import { QuantitiesView } from './quantities-view';
 
-const TABS = { review: '1. Revisar clientes', totals: '2. Totales', notices: 'Avisos' } as const;
+const TABS = { quantities: '1. Cantidades', opportunities: '2. Oportunidades', notices: 'Avisos' } as const;
 type Tab = keyof typeof TABS;
 
 export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () => void }) {
   const [plan, setPlan] = useState<Plan | null>(null);
-  const [tab, setTab] = useState<Tab>('review');
+  const [tab, setTab] = useState<Tab>('quantities');
   const [error, setError] = useState<string | null>(null);
   // Saves run one at a time so an older response never overwrites a newer plan.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -28,15 +28,14 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
       const data = await res.json();
       if (!res.ok) { setError(data.error); return; }
       setPlan(data);
-      if (data.status === 'approved') setTab('totals');
     }).catch(() => setError('Error de red'));
   }, [planId]);
 
   const patch = useCallback((p: Patch): Promise<boolean> => {
     const run = async () => {
-      if (unsaved.current && (p.action === 'approve' || p.action === 'reviewed')) return false;
+      if (unsaved.current && p.action === 'approve') return false;
       const failed = (message: string) => {
-        if (p.action === 'lines') {
+        if (p.action === 'quantity') {
           unsaved.current = true;
           setSaveError(message);
         } else setError(message);
@@ -100,8 +99,8 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
               </button>
             ))}
           </div>
-          {tab === 'review' && <ReviewView plan={plan} patch={patch} />}
-          {tab === 'totals' && <TotalsView plan={plan} patch={patch} />}
+          {tab === 'quantities' && <QuantitiesView plan={plan} patch={patch} />}
+          {tab === 'opportunities' && <OpportunitiesView plan={plan} patch={patch} />}
           {tab === 'notices' && <NoticesView plan={plan} />}
           {plan.status === 'draft' && plan.orderNumber === null && (
             <div className="flex flex-wrap items-center gap-3 text-sm">

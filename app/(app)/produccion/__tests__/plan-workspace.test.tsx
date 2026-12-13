@@ -16,7 +16,7 @@ beforeEach(() => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, body });
-    if (body?.action === 'lines' && failLines) return Response.json({ error: 'No se pudo guardar' }, { status: 500 });
+    if (body?.action === 'quantity' && failLines) return Response.json({ error: 'No se pudo guardar' }, { status: 500 });
     if (body?.action === 'approve' && hold) await new Promise<void>(r => { holdApprove = r; });
     return Response.json(method === 'DELETE' ? { ok: true } : fixture());
   }) as unknown as typeof fetch;
@@ -25,8 +25,7 @@ afterEach(cleanup);
 
 const open = async (onBack = () => {}) => {
   render(<PlanWorkspace planId={1} onBack={onBack} />);
-  await waitFor(() => screen.getByRole('button', { name: '2. Totales' }));
-  fireEvent.click(screen.getByRole('button', { name: '2. Totales' }));
+  await waitFor(() => screen.getByRole('button', { name: '1. Cantidades' }));
 };
 const actions = () => calls.map(c => c.body?.action).filter(Boolean);
 
@@ -34,15 +33,15 @@ describe('PlanWorkspace', () => {
   test('a failed save stays visible and blocks approval until dismissed', async () => {
     failLines = true;
     await open();
-    const field = screen.getByLabelText('Otros clientes, Pan Blanco, mar 15');
+    const field = screen.getByLabelText('Hornear, Pan Blanco');
     await userEvent.clear(field);
     await userEvent.type(field, '9');
     await userEvent.click(screen.getByRole('button', { name: 'Aprobar y crear orden' }));
     await waitFor(() => screen.getByText(/No se pudo guardar/));
-    expect(actions()).toEqual(['lines']);
+    expect(actions()).toEqual(['quantity']);
     await userEvent.click(screen.getByRole('button', { name: 'Entendido' }));
     await userEvent.click(screen.getByRole('button', { name: 'Aprobar y crear orden' }));
-    await waitFor(() => expect(actions()).toEqual(['lines', 'approve']));
+    await waitFor(() => expect(actions()).toEqual(['quantity', 'approve']));
   });
   test('approve cannot be sent twice while pending', async () => {
     hold = true;

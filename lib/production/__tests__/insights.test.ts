@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { windowDates } from '../calendar';
-import { customerContext, typicalErrors } from '../insights';
+import { customerContext, opportunitiesOf } from '../insights';
 import type { Customer, SaleDay } from '../types';
 
 const THROUGH = '2026-12-12';
@@ -46,22 +45,16 @@ describe('customerContext', () => {
   });
 });
 
-describe('typicalErrors', () => {
-  const tuesdays = windowDates('2026-12-15', THROUGH, '2026-01-01', 17);
-  const input = (skus: string[]) => ({
-    customers: [customer('C1')], sales: tuesdays.map(d => sale('C1', 'A', 10, d)), skus,
-    deliveryDates: ['2026-12-15'], through: THROUGH, dataFrom: '2026-01-01',
-  });
-  test('steady demand has zero error', () => {
-    expect(typicalErrors(input(['A'])).A).toBe(0);
-  });
-  test('is measured even when the data ends weeks before the delivery date', () => {
-    expect(typicalErrors({ ...input(['A']), deliveryDates: ['2027-02-16'] }).A).toBe(0);
-  });
-  test('sku with no history is null, not 0', () => {
-    expect(typicalErrors(input(['NEW'])).NEW).toBeNull();
-  });
-  test('fewer than 4 testable days is null', () => {
-    expect(typicalErrors({ ...input(['A']), dataFrom: tuesdays[3] }).A).toBeNull();
+describe('opportunitiesOf', () => {
+  test('lists under-buying stores with their seller; chains and inactive stores are left out', () => {
+    const codes = ['P1', 'P2', 'P3', 'P4', 'P5', 'LOW'];
+    const sales = [...codes.slice(0, 5).flatMap(c => [sale(c, 'A', 50), sale(c, 'B', 50)]), sale('LOW', 'A', 90), sale('LOW', 'B', 10)];
+    const customers = [
+      ...codes.map(customer),
+      { ...customer('CH'), consignmentRoot: { code: 'R', name: 'Cadena' } }, { ...customer('OFF'), inactive: true },
+    ];
+    expect(opportunitiesOf({ customers, sales, returns: [], skus: ['B'], through: THROUGH })).toEqual([
+      { customerCode: 'LOW', name: 'LOW', sellerName: 'V1', sku: 'B', weekly: 1, similar: 6, returnRate: 0 },
+    ]);
   });
 });

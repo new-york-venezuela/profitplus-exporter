@@ -550,20 +550,22 @@ Splits each open FACT into subtotal, IVA and retención. Spec: `docs/superpowers
 
 ## Producción (`/produccion`)
 
-Forecasts one bake from sales history and stores the production order. Spec: `docs/superpowers/specs/2026-12-13-production-planning-design.md`.
-The DWH is read only when a plan is created (`POST /api/production/plans`); the suggestion, per-customer context and typical error are saved as a
-snapshot in SQLite (`production_*` tables), so numbers never move during review. One plan per bake date. Nothing is written to Profit Plus or the DWH.
+One quantity per product per bake. Spec: `docs/superpowers/specs/2026-12-13-production-planning-design.md`.
+The DWH is read only when a plan is created (`POST /api/production/plans`); everything shown is saved as a snapshot in SQLite
+(`production_*` tables), so numbers never move during review. One plan per bake date. Nothing is written to Profit Plus or the DWH.
 
-- **Dates**: bake Mon -> deliver Tue + Wed, Wed -> Thu + Fri, Fri -> Mon (editable). Invoice date is taken as delivery date.
-- **Suggestion** (`lib/production/forecast.ts`): window = last 8 non-holiday same weekdays. A customer invoiced on at least half of them is
-  regular and is prefilled with the average units of the invoiced days (days without the SKU count 0); the average and the median
-  are stored on the line and shown under the quantity so the operator can choose. Everyone else is summed into the editable `otros` line. Consignment chains
-  (`getFlaggedRootCodes`) get one line: 8-week units / 40 per delivery date. Gross units; returns are not subtracted.
-- **Opportunity**: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over the last 56 days; return warning above `RETURN_RATE_ALERT`.
-- **Typical error**: the rules replayed over the previous 8 weeks; fewer than 4 testable days is "Sin datos", never 0%.
-- Approved plans are locked (409); reopening keeps the order number. A draft that never had an order number can be deleted (to redo a bake date);
-  an order that existed once stays.
-- An approved order prints (or saves as PDF) through the browser: `Imprimir orden` on Totales; `print:hidden` keeps everything but the order off paper. Sales are not true demand: a sold-out day looks like low demand.
+- **The rule** (`lib/production/forecast.ts`): suggestion = average of what went out to ALL buyers on the same delivery weekdays over the
+  last 8 weeks (holidays skipped). One past week's delivery weekdays together are a "period". A consignment chain
+  (`getFlaggedRootCodes`) is one buyer, treated like any store. Inactive customers are left out. Gross units; returns not subtracted.
+  Do not add per-customer classes or thresholds: a planner must be able to check the number by adding up the buyers.
+- **Cantidades** tab: the 8 period totals, an editable `Hornear`, typical error; opening a product lists its buyers, whose averages add up
+  to the suggestion. **Oportunidades** tab: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over 56 days; it never
+  changes a quantity. Marks from either tab become per-seller messages under Avisos.
+- **Typical error**: each of the last 8 periods against the average of the 8 before it; fewer than 4 testable periods is "Sin datos", never 0%.
+- Approved plans are locked (409); reopening keeps the order number. A draft that never had an order number can be deleted;
+  an order that existed once stays. `Imprimir orden` prints product and quantity only (`print:hidden`).
+- Orders made before migration 0020 keep their totals but have no buyers or history.
+- Sales are not true demand: a sold-out day looks like low demand.
 
 ## Estados de cuenta (`/estados-de-cuenta`)
 

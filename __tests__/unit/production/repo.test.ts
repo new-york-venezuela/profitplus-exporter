@@ -5,7 +5,7 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 import * as schema from '@/lib/db/schema';
 import {
   approvePlan, createPlan, deletePlan, DuplicatePlanError, listPlans, PlanLockedError, PlanNotFoundError, readPlan, readSkus,
-  reopenPlan, saveSkus, setFinal, setFlag, setReviewed,
+  reopenPlan, saveSkus, setFinal, setFlag,
 } from '@/lib/production/repo';
 import type { NewPlan } from '@/lib/production/types';
 
@@ -17,22 +17,23 @@ beforeAll(() => { migrate(db, { migrationsFolder: './migrations/sqlite' }); });
 beforeEach(() => { sqlite.exec('DELETE FROM production_plans'); sqlite.exec('DELETE FROM production_skus'); });
 
 const plan = (bakeDate = '2026-12-14'): NewPlan => ({
-  bakeDate, deliveryDates: ['2026-12-15'], dataThrough: '2026-12-12', skus: [{ code: 'A', name: 'Pan' }],
-  errors: { A: null }, chains: [{ code: 'R', name: 'Cadena' }],
-  customers: [{ code: 'C1', name: 'Tienda', sellerName: 'V1', context: [{ sku: 'A', weekly: 3, similar: 9, opportunity: true, returnRate: null }] }],
-  lines: [
-    { lineType: 'regular', customerCode: 'C1', sku: 'A', deliveryDate: '2026-12-15', suggested: 4 },
-    { lineType: 'otros', customerCode: '', sku: 'A', deliveryDate: '2026-12-15', suggested: 2 },
+  bakeDate, deliveryDates: ['2026-12-15'], dataThrough: '2026-12-12', skus: [{ code: 'A', name: 'Pan' }, { code: 'B', name: 'Baguette' }],
+  periodDates: ['2026-12-08'],
+  items: [
+    { sku: 'A', periods: [4], suggested: 4, error: null, buyers: [{ code: 'C1', name: 'Tienda', sellerName: 'V1', units: [4] }] },
+    { sku: 'B', periods: [2], suggested: 2, error: 0.3, buyers: [] },
   ],
+  opportunities: [{ customerCode: 'C1', name: 'Tienda', sellerName: 'V1', sku: 'A', weekly: 3, similar: 9, returnRate: null }],
 });
+const finals = (id: number) => readPlan(db, id)!.items.map(i => i.final);
 
 describe('production repo', () => {
   test('create then read round-trips and final equals suggested', () => {
     const id = createPlan(db, plan(), 'Ana');
     const out = readPlan(db, id)!;
-    expect(out).toMatchObject({ bakeDate: '2026-12-14', status: 'draft', orderNumber: null, chains: [{ code: 'R', name: 'Cadena' }], errors: { A: null }, flags: [] });
-    expect(out.lines.map(l => [l.suggested, l.final])).toEqual([[4, 4], [2, 2]]);
-    expect(out.customers[0]).toMatchObject({ code: 'C1', reviewed: false });
+    expect(out).toMatchObject({ bakeDate: '2026-12-14', status: 'draft', orderNumber: null, periodDates: ['2026-12-08'], flags: [] });
+    expect(out.items).toEqual(plan().items.map(i => ({ ...i, final: i.suggested })));
+    expect(out.opportunities).toEqual(plan().opportunities);
     expect(listPlans(db)).toEqual([{ id, bakeDate: '2026-12-14', status: 'draft', orderNumber: null, totalUnits: 6 }]);
   });
   test('second plan for a bake date is a DuplicatePlanError with the first id', () => {
@@ -54,35 +55,27 @@ describe('production repo', () => {
   });
   test('an approved plan is locked and unchanged', () => {
     const id = createPlan(db, plan(), 'Ana');
-    const lineId = readPlan(db, id)!.lines[0].id;
     approvePlan(db, id, 'Ana', 1);
-    expect(() => setFinal(db, id, [{ lineId, final: 99 }])).toThrow(PlanLockedError);
-    expect(() => setReviewed(db, id, ['C1'], true)).toThrow(PlanLockedError);
+    expect(() => setFinal(db, id, 'A', 99)).toThrow(PlanLockedError);
     expect(() => setFlag(db, id, 'C1', 'A', true)).toThrow(PlanLockedError);
     expect(() => approvePlan(db, id, 'Ana', 2)).toThrow(PlanLockedError);
-    expect(readPlan(db, id)!.lines[0].final).toBe(4);
+    expect(finals(id)).toEqual([4, 2]);
   });
-  test('a line of another plan is rejected and nothing is written', () => {
+  test('setFinal writes one product of one plan; an unknown product is rejected', () => {
     const a = createPlan(db, plan('2026-12-14'), 'Ana');
     const b = createPlan(db, plan('2026-12-16'), 'Ana');
-    const own = readPlan(db, a)!.lines[0].id;
-    const foreign = readPlan(db, b)!.lines[0].id;
-    expect(() => setFinal(db, a, [{ lineId: own, final: 50 }, { lineId: foreign, final: 50 }])).toThrow(PlanNotFoundError);
-    expect(readPlan(db, a)!.lines[0].final).toBe(4);
+    setFinal(db, a, 'A', 0);
+    expect(finals(a)).toEqual([0, 2]);
+    expect(finals(b)).toEqual([4, 2]);
+    expect(() => setFinal(db, a, 'ZZ', 1)).toThrow(PlanNotFoundError);
   });
-  test('setFinal, reviewed and flags', () => {
+  test('flags', () => {
     const id = createPlan(db, plan(), 'Ana');
-    setFinal(db, id, [{ lineId: readPlan(db, id)!.lines[0].id, final: 0 }]);
-    setReviewed(db, id, ['C1'], true);
     setFlag(db, id, 'C1', 'A', true);
     setFlag(db, id, 'C1', 'A', true);
-    let out = readPlan(db, id)!;
-    expect(out.lines[0].final).toBe(0);
-    expect(out.customers[0].reviewed).toBe(true);
-    expect(out.flags).toEqual([{ customerCode: 'C1', sku: 'A' }]);
+    expect(readPlan(db, id)!.flags).toEqual([{ customerCode: 'C1', sku: 'A' }]);
     setFlag(db, id, 'C1', 'A', false);
-    out = readPlan(db, id)!;
-    expect(out.flags).toEqual([]);
+    expect(readPlan(db, id)!.flags).toEqual([]);
   });
   test('a draft that was never approved can be deleted and its date reused', () => {
     const id = createPlan(db, plan(), 'Ana');
@@ -97,11 +90,6 @@ describe('production repo', () => {
     reopenPlan(db, id);
     expect(() => deletePlan(db, id)).toThrow(PlanLockedError);
     expect(() => deletePlan(db, 999)).toThrow(PlanNotFoundError);
-  });
-  test('average and median are kept with the line', () => {
-    const base = plan();
-    const id = createPlan(db, { ...base, lines: [{ ...base.lines[0], average: 1.5, median: 0 }] }, 'Ana');
-    expect(readPlan(db, id)!.lines[0]).toMatchObject({ average: 1.5, median: 0 });
   });
   test('unknown plan', () => {
     expect(readPlan(db, 999)).toBeNull();

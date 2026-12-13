@@ -3,7 +3,7 @@ import { captureEvent, captureException } from '@/lib/analytics/posthog';
 import { getDb } from '@/lib/db/sqlite';
 import { requireProductionAccess } from '@/lib/production/access';
 import {
-  approvePlan, deletePlan, PlanLockedError, PlanNotFoundError, readPlan, reopenPlan, setFinal, setFlag, setReviewed,
+  approvePlan, deletePlan, PlanLockedError, PlanNotFoundError, readPlan, reopenPlan, setFinal, setFlag,
 } from '@/lib/production/repo';
 import { parsePatch } from '@/lib/production/validators';
 
@@ -30,8 +30,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
   try {
     const db = getDb();
     switch (patch.action) {
-      case 'lines': setFinal(db, id, patch.changes); break;
-      case 'reviewed': setReviewed(db, id, patch.customerCodes, patch.reviewed); break;
+      case 'quantity': setFinal(db, id, patch.sku, patch.final); break;
       case 'flag': setFlag(db, id, patch.customerCode, patch.sku, patch.on); break;
       case 'approve': approvePlan(db, id, auth.session.name, Date.now()); break;
       case 'reopen': reopenPlan(db, id); break;

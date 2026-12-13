@@ -4,8 +4,7 @@ import type { IsoDate } from './types';
 
 export interface NewPlanRequest { bakeDate: IsoDate; deliveryDates: IsoDate[]; skus: { code: string; name: string }[] }
 export type Patch =
-  | { action: 'lines'; changes: { lineId: number; final: number }[] }
-  | { action: 'reviewed'; customerCodes: string[]; reviewed: boolean }
+  | { action: 'quantity'; sku: string; final: number }
   | { action: 'flag'; customerCode: string; sku: string; on: boolean }
   | { action: 'approve' }
   | { action: 'reopen' };
@@ -50,17 +49,10 @@ export function parsePatch(body: unknown): Patch | Invalid {
     case 'flag':
       return isCode(b.customerCode) && isCode(b.sku) && typeof b.on === 'boolean'
         ? { action: 'flag', customerCode: b.customerCode, sku: b.sku, on: b.on } : invalid;
-    case 'reviewed':
-      return Array.isArray(b.customerCodes) && b.customerCodes.length > 0 && b.customerCodes.length <= 2000
-        && b.customerCodes.every(isCode) && typeof b.reviewed === 'boolean'
-        ? { action: 'reviewed', customerCodes: b.customerCodes, reviewed: b.reviewed } : invalid;
-    case 'lines': {
-      if (!Array.isArray(b.changes) || b.changes.length === 0 || b.changes.length > 5000) return invalid;
-      const changes = b.changes.map(record);
-      const valid = changes.every(c => Number.isInteger(c.lineId) && (c.lineId as number) > 0
-        && Number.isInteger(c.final) && (c.final as number) >= 0 && (c.final as number) <= MAX_UNITS);
-      return valid
-        ? { action: 'lines', changes: changes.map(c => ({ lineId: c.lineId as number, final: c.final as number })) }
+    case 'quantity': {
+      if (!isCode(b.sku)) return invalid;
+      return Number.isInteger(b.final) && (b.final as number) >= 0 && (b.final as number) <= MAX_UNITS
+        ? { action: 'quantity', sku: b.sku, final: b.final as number }
         : { error: 'La cantidad debe ser un entero de 0 o más' };
     }
     default:

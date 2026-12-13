@@ -1,7 +1,6 @@
-import { and, desc, eq, inArray, max } from 'drizzle-orm';
+import { and, desc, eq, max } from 'drizzle-orm';
 import {
-  productionPlanCustomers as custT, productionPlanFlags as flagT, productionPlanLines as lineT,
-  productionPlans as planT, productionSkus as skuT,
+  productionPlanFlags as flagT, productionPlanItems as itemT, productionPlans as planT, productionSkus as skuT,
 } from '@/lib/db/schema';
 import type { AppDb } from '@/lib/geo/routes-repo';
 import type { IsoDate, NewPlan, Plan } from './types';
@@ -25,29 +24,21 @@ export function saveSkus(db: AppDb, skus: { code: string; name: string }[]): voi
   });
 }
 
-/** SQLite caps the number of bound parameters, so big inserts go in slices. */
-function chunks<T>(rows: T[], size = 200): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
-  return out;
-}
-
 export function createPlan(db: AppDb, plan: NewPlan, createdBy: string): number {
   return db.transaction(tx => {
     const existing = tx.select({ id: planT.id }).from(planT).where(eq(planT.bakeDate, plan.bakeDate)).get();
     if (existing) throw new DuplicatePlanError(existing.id);
     const { id } = tx.insert(planT).values({
       bakeDate: plan.bakeDate, deliveryDates: JSON.stringify(plan.deliveryDates), skus: JSON.stringify(plan.skus),
-      errors: JSON.stringify(plan.errors), chains: JSON.stringify(plan.chains), dataThrough: plan.dataThrough,
-      createdBy, createdAt: Date.now(),
+      periodDates: JSON.stringify(plan.periodDates), opportunities: JSON.stringify(plan.opportunities),
+      dataThrough: plan.dataThrough, createdBy, createdAt: Date.now(),
     }).returning({ id: planT.id }).get();
-    for (const part of chunks(plan.lines)) {
-      tx.insert(lineT).values(part.map(l => ({ ...l, planId: id, final: l.suggested }))).run();
-    }
-    for (const part of chunks(plan.customers)) {
-      tx.insert(custT).values(part.map(c => ({
-        planId: id, code: c.code, name: c.name, sellerName: c.sellerName, context: JSON.stringify(c.context),
-      }))).run();
+    // One row per product: a product list is short, and each row carries its buyers as JSON.
+    for (const i of plan.items) {
+      tx.insert(itemT).values({
+        planId: id, sku: i.sku, periods: JSON.stringify(i.periods), buyers: JSON.stringify(i.buyers),
+        suggested: i.suggested, final: i.suggested, error: i.error,
+      }).run();
     }
     return id;
   });
@@ -59,11 +50,11 @@ export function readPlan(db: AppDb, id: number): Plan | null {
   return {
     id: p.id, bakeDate: p.bakeDate, dataThrough: p.dataThrough, status: p.status, orderNumber: p.orderNumber,
     approvedBy: p.approvedBy, approvedAt: p.approvedAt,
-    deliveryDates: JSON.parse(p.deliveryDates), skus: JSON.parse(p.skus), errors: JSON.parse(p.errors), chains: JSON.parse(p.chains),
-    customers: db.select().from(custT).where(eq(custT.planId, id)).orderBy(custT.id).all()
-      .map(c => ({ code: c.code, name: c.name, sellerName: c.sellerName, context: JSON.parse(c.context), reviewed: c.reviewed })),
-    lines: db.select().from(lineT).where(eq(lineT.planId, id)).orderBy(lineT.id).all()
-      .map(l => ({ id: l.id, lineType: l.lineType, customerCode: l.customerCode, sku: l.sku, deliveryDate: l.deliveryDate, suggested: l.suggested, final: l.final, average: l.average, median: l.median })),
+    deliveryDates: JSON.parse(p.deliveryDates), skus: JSON.parse(p.skus),
+    periodDates: JSON.parse(p.periodDates), opportunities: JSON.parse(p.opportunities),
+    items: db.select().from(itemT).where(eq(itemT.planId, id)).orderBy(itemT.id).all().map(i => ({
+      sku: i.sku, periods: JSON.parse(i.periods), buyers: JSON.parse(i.buyers), suggested: i.suggested, final: i.final, error: i.error,
+    })),
     flags: db.select({ customerCode: flagT.customerCode, sku: flagT.sku }).from(flagT).where(eq(flagT.planId, id)).orderBy(flagT.id).all(),
   };
 }
@@ -72,7 +63,7 @@ export function listPlans(db: AppDb): PlanSummary[] {
   const plans = db.select().from(planT).orderBy(desc(planT.bakeDate)).all();
   return plans.map(p => ({
     id: p.id, bakeDate: p.bakeDate, status: p.status, orderNumber: p.orderNumber,
-    totalUnits: db.select({ final: lineT.final }).from(lineT).where(eq(lineT.planId, p.id)).all().reduce((t, l) => t + l.final, 0),
+    totalUnits: db.select({ final: itemT.final }).from(itemT).where(eq(itemT.planId, p.id)).all().reduce((t, i) => t + i.final, 0),
   }));
 }
 
@@ -88,23 +79,12 @@ function draftPlan(db: Pick<AppDb, 'select'>, id: number) {
   return p;
 }
 
-export function setFinal(db: AppDb, planId: number, changes: { lineId: number; final: number }[]): void {
+export function setFinal(db: AppDb, planId: number, sku: string, final: number): void {
   db.transaction(tx => {
     draftPlan(tx, planId);
-    for (const c of changes) {
-      const own = and(eq(lineT.id, c.lineId), eq(lineT.planId, planId));
-      if (!tx.select({ id: lineT.id }).from(lineT).where(own).get()) throw new PlanNotFoundError();
-      tx.update(lineT).set({ final: c.final }).where(own).run();
-    }
-  });
-}
-
-export function setReviewed(db: AppDb, planId: number, customerCodes: string[], reviewed: boolean): void {
-  db.transaction(tx => {
-    draftPlan(tx, planId);
-    for (const part of chunks(customerCodes)) {
-      tx.update(custT).set({ reviewed }).where(and(eq(custT.planId, planId), inArray(custT.code, part))).run();
-    }
+    const own = and(eq(itemT.planId, planId), eq(itemT.sku, sku));
+    if (!tx.select({ id: itemT.id }).from(itemT).where(own).get()) throw new PlanNotFoundError();
+    tx.update(itemT).set({ final }).where(own).run();
   });
 }
 

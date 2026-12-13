@@ -23,14 +23,11 @@ describe('buildPlan', () => {
   test('data ends at the last loaded day when the DWH is behind', () => {
     expect(out.dataThrough).toBe('2026-12-08');
   });
-  test('only regular customers are queued, with context', () => {
-    expect(out.customers.map(c => c.code)).toEqual(['REG']);
-    expect(out.customers[0]).toMatchObject({ name: 'Tienda REG', sellerName: 'V1' });
-    expect(out.customers[0].context[0]).toMatchObject({ sku: 'A', weekly: 10 });
-  });
-  test('chains are named and errors are keyed by sku', () => {
-    expect(out.chains).toEqual([{ code: 'ROOT', name: 'Cadena' }]);
-    expect(Object.keys(out.errors)).toEqual(['A']);
+  test('one item per product with its buyers, chains included', () => {
+    expect(out.items).toHaveLength(1);
+    expect(out.items[0]).toMatchObject({ sku: 'A', suggested: 21 }); // (8 x 10 + 4 + 80) / 8
+    expect(out.items[0].buyers.map(x => x.code)).toEqual(['ROOT', 'REG', 'RARE']);
+    expect(out.periodDates).toEqual([...tuesdays].reverse());
   });
   test('today bounds the data even if the DWH claims later days', () => {
     const p = buildPlan({

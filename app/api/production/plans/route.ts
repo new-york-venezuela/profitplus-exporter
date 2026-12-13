@@ -13,7 +13,7 @@ import { addDays } from '@/lib/seguimiento/iso-date';
 
 export const dynamic = 'force-dynamic';
 
-const LOAD_DAYS = 17 * 7; // 8 weeks of window plus 8 of backtest
+const LOAD_DAYS = 18 * 7; // 8 weeks shown, 8 more to measure the error, room for holidays
 const CONSIGNMENT_DAYS = 365;
 
 export async function GET(request: NextRequest) {

@@ -67,7 +67,7 @@ describe('production plans API', () => {
     const approved = await planById.PATCH(request('PATCH', { action: 'approve' }, admin), params(String(id)));
     const plan = await approved.json();
     expect(plan).toMatchObject({ status: 'approved', orderNumber: 1, approvedBy: 'Ana' });
-    const locked = await planById.PATCH(request('PATCH', { action: 'lines', changes: [{ lineId: plan.lines[0].id, final: 5 }] }, admin), params(String(id)));
+    const locked = await planById.PATCH(request('PATCH', { action: 'quantity', sku: 'A', final: 5 }, admin), params(String(id)));
     expect(locked.status).toBe(409);
   });
   test('a refused duplicate keeps the saved SKU list; delete frees only never-approved drafts', async () => {
