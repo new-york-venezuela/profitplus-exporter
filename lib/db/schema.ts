@@ -1,5 +1,4 @@
-import {
-  real, sqliteTable, integer, text, real, unique } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, integer, text, real, unique } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
   id:           integer('id').primaryKey({ autoIncrement: true }),
