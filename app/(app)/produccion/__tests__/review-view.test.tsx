@@ -62,3 +62,13 @@ describe('ReviewView', () => {
     expect(screen.queryByLabelText('Pan Blanco, mar 15')).toBeNull();
   });
 });
+
+describe('average and median', () => {
+  test('both are shown under the quantity, and also on an approved order', () => {
+    for (const status of ['draft', 'approved'] as const) {
+      render(<ReviewView plan={fixture({ status })} patch={async () => true} />);
+      screen.getByText('prom. 1,7 · med. 0');
+      cleanup();
+    }
+  });
+});

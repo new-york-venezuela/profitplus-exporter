@@ -5,6 +5,8 @@ import { RETURN_RATE_ALERT } from '@/lib/productos/thresholds';
 import { queueOf } from '@/lib/production/view';
 import { card, primaryButton, QuantityInput, secondaryButton, shortDay, table, td, th, useSingleFlight, type ViewProps } from './shared';
 
+const oneDecimal = (n: number) => n.toLocaleString('es-VE', { maximumFractionDigits: 1 });
+
 export function ReviewView({ plan, patch }: ViewProps) {
   const [seller, setSeller] = useState('');
   const [selected, setSelected] = useState(() => queueOf(plan)[0]?.code ?? '');
@@ -108,6 +110,11 @@ export function ReviewView({ plan, patch }: ViewProps) {
                         {!line ? '—' : readOnly ? line.final : (
                           <QuantityInput key={line.id} label={`${sku.name}, ${shortDay(date)}`} value={line.final} suggested={line.suggested}
                             onSave={final => patch({ action: 'lines', changes: [{ lineId: line.id, final }] })} />
+                        )}
+                        {line?.average != null && line.median != null && (
+                          <span className="mt-1 block whitespace-nowrap text-xs text-gray-600">
+                            {`prom. ${oneDecimal(line.average)} · med. ${oneDecimal(line.median)}`}
+                          </span>
                         )}
                       </td>
                     );

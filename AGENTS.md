@@ -556,7 +556,8 @@ snapshot in SQLite (`production_*` tables), so numbers never move during review.
 
 - **Dates**: bake Mon -> deliver Tue + Wed, Wed -> Thu + Fri, Fri -> Mon (editable). Invoice date is taken as delivery date.
 - **Suggestion** (`lib/production/forecast.ts`): window = last 8 non-holiday same weekdays. A customer invoiced on at least half of them is
-  regular and gets the median units of the invoiced days. Everyone else is summed into the editable `otros` line. Consignment chains
+  regular and is prefilled with the average units of the invoiced days (days without the SKU count 0); the average and the median
+  are stored on the line and shown under the quantity so the operator can choose. Everyone else is summed into the editable `otros` line. Consignment chains
   (`getFlaggedRootCodes`) get one line: 8-week units / 40 per delivery date. Gross units; returns are not subtracted.
 - **Opportunity**: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over the last 56 days; return warning above `RETURN_RATE_ALERT`.
 - **Typical error**: the rules replayed over the previous 8 weeks; fewer than 4 testable days is "Sin datos", never 0%.

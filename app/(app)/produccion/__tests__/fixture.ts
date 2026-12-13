@@ -12,7 +12,7 @@ export const fixture = (over: Partial<Plan> = {}): Plan => ({
     { code: 'C2', name: 'Beta', sellerName: 'Luis', reviewed: false, context: [] },
   ],
   lines: [
-    { id: 1, lineType: 'regular', customerCode: 'C1', sku: 'A', deliveryDate: '2026-12-15', suggested: 4, final: 4 },
+    { id: 1, lineType: 'regular', customerCode: 'C1', sku: 'A', deliveryDate: '2026-12-15', suggested: 4, final: 4, average: 10 / 6, median: 0 },
     { id: 2, lineType: 'regular', customerCode: 'C1', sku: 'B', deliveryDate: '2026-12-15', suggested: 5, final: 5 },
     { id: 3, lineType: 'otros', customerCode: '', sku: 'A', deliveryDate: '2026-12-15', suggested: 2, final: 2 },
     { id: 4, lineType: 'consignacion', customerCode: 'R', sku: 'A', deliveryDate: '2026-12-15', suggested: 10, final: 10 },

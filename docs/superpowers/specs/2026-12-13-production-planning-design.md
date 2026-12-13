@@ -49,7 +49,7 @@ A saved plan is a draft until approved. Approving gives it an order number and l
 Source: `DWH_AlimentosNY`, `Fact_Sales` gross units, voided excluded, invoice date taken as delivery date. Window: the last 8 occurrences of each delivery weekday, holidays skipped. Data runs through yesterday, and the page says which date.
 
 - Customers are attributed by the current `Dim_Customer` row; inactive customers are left out. Seller is the current `DefaultSalesRepCode`.
-- **Regular** on a weekday: invoiced on it in at least 4 of the 8. Suggestion per SKU: the median units over those invoiced days (0 when the SKU was absent).
+- **Regular** on a weekday: invoiced on it in at least 4 of the 8. Suggestion per SKU: the average units over those invoiced days (0 when the SKU was absent), rounded. The average and the median are both shown so the operator can choose (changed 2026-12-13; it was the median, which gave 0 for products bought every other visit).
 - **Other customers** line, per SKU and date: average units of that weekday over the window, across all non-consignment customers, minus the regular customers' average over the same days (days without an invoice count as 0 in both), never below 0. Editable. This keeps irregular buyers from disappearing from the total.
 - **Consignment** chains (the existing detection in `app/api/dwh/lib/consignment.ts`): one line per chain, weekly average divided by 5 per delivery date. Editable.
 - **Opportunity**: the existing peer rule of Productos > Matriz (`lib/productos/matriz-expected.ts`): the store buys under half of what similar stores (same segment and route) would. A return rate above 8% is shown next to it as a warning.

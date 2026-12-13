@@ -63,7 +63,7 @@ export function readPlan(db: AppDb, id: number): Plan | null {
     customers: db.select().from(custT).where(eq(custT.planId, id)).orderBy(custT.id).all()
       .map(c => ({ code: c.code, name: c.name, sellerName: c.sellerName, context: JSON.parse(c.context), reviewed: c.reviewed })),
     lines: db.select().from(lineT).where(eq(lineT.planId, id)).orderBy(lineT.id).all()
-      .map(l => ({ id: l.id, lineType: l.lineType, customerCode: l.customerCode, sku: l.sku, deliveryDate: l.deliveryDate, suggested: l.suggested, final: l.final })),
+      .map(l => ({ id: l.id, lineType: l.lineType, customerCode: l.customerCode, sku: l.sku, deliveryDate: l.deliveryDate, suggested: l.suggested, final: l.final, average: l.average, median: l.median })),
     flags: db.select({ customerCode: flagT.customerCode, sku: flagT.sku }).from(flagT).where(eq(flagT.planId, id)).orderBy(flagT.id).all(),
   };
 }

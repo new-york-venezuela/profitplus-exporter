@@ -1,4 +1,5 @@
-import { sqliteTable, integer, text, real, unique } from 'drizzle-orm/sqlite-core';
+import {
+  real, sqliteTable, integer, text, real, unique } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
   id:           integer('id').primaryKey({ autoIncrement: true }),
@@ -351,6 +352,8 @@ export const productionPlanLines = sqliteTable('production_plan_lines', {
   deliveryDate: text('delivery_date').notNull(),
   suggested:    integer('suggested').notNull(),
   final:        integer('final').notNull(),
+  average:      real('average'),                      // regular lines only; null on older plans
+  median:       real('median'),
 }, (t) => ({
   uniq: unique('production_plan_lines_unique').on(t.planId, t.lineType, t.customerCode, t.sku, t.deliveryDate),
 }));

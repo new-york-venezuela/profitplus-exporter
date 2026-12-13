@@ -98,6 +98,11 @@ describe('production repo', () => {
     expect(() => deletePlan(db, id)).toThrow(PlanLockedError);
     expect(() => deletePlan(db, 999)).toThrow(PlanNotFoundError);
   });
+  test('average and median are kept with the line', () => {
+    const base = plan();
+    const id = createPlan(db, { ...base, lines: [{ ...base.lines[0], average: 1.5, median: 0 }] }, 'Ana');
+    expect(readPlan(db, id)!.lines[0]).toMatchObject({ average: 1.5, median: 0 });
+  });
   test('unknown plan', () => {
     expect(readPlan(db, 999)).toBeNull();
     expect(() => reopenPlan(db, 999)).toThrow(PlanNotFoundError);

@@ -52,8 +52,12 @@ export function suggest(input: SuggestInput): SuggestedLine[] {
     for (const { date, window, regulars } of days) {
       const invoiced = window.filter(d => history?.has(d));
       for (const sku of skus) {
-        const suggested = regulars.has(c.code) ? Math.round(median(invoiced.map(d => history!.get(d)!.get(sku) ?? 0))) : 0;
-        lines.push({ lineType: 'regular', customerCode: c.code, sku, deliveryDate: date, suggested });
+        const units = regulars.has(c.code) ? invoiced.map(d => history!.get(d)!.get(sku) ?? 0) : [];
+        const average = units.length ? units.reduce((t, u) => t + u, 0) / units.length : null;
+        lines.push({
+          lineType: 'regular', customerCode: c.code, sku, deliveryDate: date,
+          suggested: Math.round(average ?? 0), average, median: units.length ? median(units) : null,
+        });
       }
     }
   }
