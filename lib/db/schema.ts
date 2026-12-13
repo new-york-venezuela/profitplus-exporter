@@ -319,3 +319,59 @@ export const mappingApplyRuns = sqliteTable('mapping_apply_runs', {
   status:      text('status', { enum: ['pending', 'applied', 'failed', 'rolled_back'] }).notNull(),
   snapshot:    text('snapshot').notNull(),                 // JSON RunSnapshot: values BEFORE the run
 });
+
+// Production planning (spec 2026-12-13): a plan is a snapshot of suggestions taken from the DWH.
+export const productionSkus = sqliteTable('production_skus', {
+  code: text('code').primaryKey(),
+  name: text('name').notNull(),
+});
+
+export const productionPlans = sqliteTable('production_plans', {
+  id:            integer('id').primaryKey({ autoIncrement: true }),
+  bakeDate:      text('bake_date').notNull().unique(),
+  deliveryDates: text('delivery_dates').notNull(),   // JSON IsoDate[]
+  skus:          text('skus').notNull(),             // JSON {code,name}[]
+  errors:        text('errors').notNull(),           // JSON Record<sku, number | null>
+  chains:        text('chains').notNull(),           // JSON {code,name}[]
+  dataThrough:   text('data_through').notNull(),
+  status:        text('status', { enum: ['draft', 'approved'] }).notNull().default('draft'),
+  orderNumber:   integer('order_number').unique(),
+  createdBy:     text('created_by').notNull(),
+  createdAt:     integer('created_at').notNull(),
+  approvedBy:    text('approved_by'),
+  approvedAt:    integer('approved_at'),
+});
+
+export const productionPlanLines = sqliteTable('production_plan_lines', {
+  id:           integer('id').primaryKey({ autoIncrement: true }),
+  planId:       integer('plan_id').notNull().references(() => productionPlans.id, { onDelete: 'cascade' }),
+  lineType:     text('line_type', { enum: ['regular', 'otros', 'consignacion'] }).notNull(),
+  customerCode: text('customer_code').notNull(),     // '' for 'otros'
+  sku:          text('sku').notNull(),
+  deliveryDate: text('delivery_date').notNull(),
+  suggested:    integer('suggested').notNull(),
+  final:        integer('final').notNull(),
+}, (t) => ({
+  uniq: unique('production_plan_lines_unique').on(t.planId, t.lineType, t.customerCode, t.sku, t.deliveryDate),
+}));
+
+export const productionPlanCustomers = sqliteTable('production_plan_customers', {
+  id:         integer('id').primaryKey({ autoIncrement: true }),
+  planId:     integer('plan_id').notNull().references(() => productionPlans.id, { onDelete: 'cascade' }),
+  code:       text('code').notNull(),
+  name:       text('name').notNull(),
+  sellerName: text('seller_name').notNull(),
+  context:    text('context').notNull(),             // JSON SkuContext[]
+  reviewed:   integer('reviewed', { mode: 'boolean' }).notNull().default(false),
+}, (t) => ({
+  uniq: unique('production_plan_customers_unique').on(t.planId, t.code),
+}));
+
+export const productionPlanFlags = sqliteTable('production_plan_flags', {
+  id:           integer('id').primaryKey({ autoIncrement: true }),
+  planId:       integer('plan_id').notNull().references(() => productionPlans.id, { onDelete: 'cascade' }),
+  customerCode: text('customer_code').notNull(),
+  sku:          text('sku').notNull(),
+}, (t) => ({
+  uniq: unique('production_plan_flags_unique').on(t.planId, t.customerCode, t.sku),
+}));

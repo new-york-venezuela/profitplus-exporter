@@ -14,6 +14,7 @@ export interface NewPlan {
   bakeDate: IsoDate; deliveryDates: IsoDate[]; dataThrough: IsoDate;
   skus: { code: string; name: string }[];
   errors: Record<string, number | null>; // sku -> typical error, 0.12 = 12%
+  chains: { code: string; name: string }[]; // consignment chains behind the 'consignacion' lines
   customers: Omit<PlanCustomer, 'reviewed'>[];
   lines: SuggestedLine[];
 }
