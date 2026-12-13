@@ -562,8 +562,8 @@ The DWH is read only when a plan is created (`POST /api/production/plans`); ever
   to the suggestion. **Oportunidades** tab: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over 56 days; it never
   changes a quantity. Marks from either tab become per-seller messages under Avisos.
 - **Typical error**: each of the last 8 periods against the average of the 8 before it; fewer than 4 testable periods is "Sin datos", never 0%.
-- Approved plans are locked (409); reopening keeps the order number. A draft that never had an order number can be deleted;
-  an order that existed once stays. `Imprimir orden` prints product and quantity only (`print:hidden`).
+- Approved plans are locked (409); reopening keeps the order number. A draft that never had an order number can be deleted by anyone with
+  the module; an order can be deleted only by an admin. Issued numbers are kept in `production_order_numbers` and never reused. `Imprimir orden` prints product and quantity only (`print:hidden`).
 - Orders made before migration 0020 keep their totals but have no buyers or history.
 - Sales are not true demand: a sold-out day looks like low demand.
 

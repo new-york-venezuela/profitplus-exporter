@@ -33,6 +33,7 @@ const plans = await import('@/app/api/production/plans/route');
 const planById = await import('@/app/api/production/plans/[id]/route');
 
 let admin = '';
+let planner = '';
 let outsider = '';
 beforeAll(async () => {
   const db = getDb();
@@ -40,6 +41,10 @@ beforeAll(async () => {
   const id = db.insert(schema.users).values({ email: 'u@example.com', name: 'u', passwordHash: 'x', role: 'user', createdAt: 1 })
     .returning({ id: schema.users.id }).get()!.id;
   admin = await signToken({ sub: '1000', role: 'admin', name: 'Ana' });
+  const plannerId = db.insert(schema.users).values({ email: 'p@example.com', name: 'p', passwordHash: 'x', role: 'user', createdAt: 1 })
+    .returning({ id: schema.users.id }).get()!.id;
+  db.insert(schema.userModules).values({ userId: plannerId, module: 'production' }).run();
+  planner = await signToken({ sub: String(plannerId), role: 'user', name: 'p' });
   outsider = await signToken({ sub: String(id), role: 'user', name: 'u' });
 });
 
@@ -79,7 +84,8 @@ describe('production plans API', () => {
     expect((await planById.DELETE(request('DELETE', undefined, outsider), params(String(id)))).status).toBe(403);
     expect((await planById.DELETE(request('DELETE', undefined, admin), params(String(id)))).status).toBe(200);
     expect((await planById.DELETE(request('DELETE', undefined, admin), params(String(id)))).status).toBe(404);
-    expect((await planById.DELETE(request('DELETE', undefined, admin), params('1'))).status).toBe(409);
+    expect((await planById.DELETE(request('DELETE', undefined, planner), params('1'))).status).toBe(409);
+    expect((await planById.DELETE(request('DELETE', undefined, admin), params('1'))).status).toBe(200);
   });
   test('400 on a bad body, 404 on an unknown plan', async () => {
     expect((await plans.POST(request('POST', { ...newPlan, skus: [] }, admin))).status).toBe(400);

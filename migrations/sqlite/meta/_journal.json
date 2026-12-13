@@ -148,6 +148,13 @@
       "when": 1797197206267,
       "tag": "0020_bouncy_vindicator",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797197897704,
+      "tag": "0021_productive_gladiator",
+      "breakpoints": true
     }
   ]
 }

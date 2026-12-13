@@ -12,7 +12,7 @@ export default async function ProduccionPage() {
 
   return (
     <Suspense>
-      <ProduccionClient />
+      <ProduccionClient isAdmin={session.role === 'admin'} />
     </Suspense>
   );
 }

@@ -7,11 +7,12 @@ import { NoticesView } from './notices-view';
 import { PlanBanner } from './plan-banner';
 import { OpportunitiesView } from './opportunities-view';
 import { QuantitiesView } from './quantities-view';
+import { orderLabel } from './setup-form';
 
 const TABS = { quantities: '1. Cantidades', opportunities: '2. Oportunidades', notices: 'Avisos' } as const;
 type Tab = keyof typeof TABS;
 
-export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () => void }) {
+export function PlanWorkspace({ planId, isAdmin, onBack }: { planId: number; isAdmin: boolean; onBack: () => void }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [tab, setTab] = useState<Tab>('quantities');
   const [error, setError] = useState<string | null>(null);
@@ -102,16 +103,22 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
           {tab === 'quantities' && <QuantitiesView plan={plan} patch={patch} />}
           {tab === 'opportunities' && <OpportunitiesView plan={plan} patch={patch} />}
           {tab === 'notices' && <NoticesView plan={plan} />}
-          {plan.status === 'draft' && plan.orderNumber === null && (
+          {(isAdmin || (plan.status === 'draft' && plan.orderNumber === null)) && (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               {confirming ? (
                 <>
-                  <span className="text-gray-800">¿Eliminar este borrador? Se pierden las cantidades y las marcas.</span>
+                  <span className="text-gray-800">
+                    {plan.orderNumber === null
+                      ? '¿Eliminar este borrador? Se pierden las cantidades y las marcas.'
+                      : `¿Eliminar la orden ${orderLabel(plan.orderNumber)}? Se pierden las cantidades y las marcas, y el número no se volverá a usar.`}
+                  </span>
                   <button type="button" className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white" onClick={remove}>Sí, eliminar</button>
                   <button type="button" className="underline" onClick={() => setConfirming(false)}>Cancelar</button>
                 </>
               ) : (
-                <button type="button" className="text-red-700 underline" onClick={() => setConfirming(true)}>Eliminar borrador</button>
+                <button type="button" className="text-red-700 underline" onClick={() => setConfirming(true)}>
+                  {plan.orderNumber === null ? 'Eliminar borrador' : 'Eliminar orden'}
+                </button>
               )}
             </div>
           )}

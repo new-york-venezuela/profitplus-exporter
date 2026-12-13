@@ -29,5 +29,6 @@ describe('moving to one quantity per product', () => {
     expect(db.query('SELECT sku, suggested, final FROM production_plan_items').all()).toEqual([{ sku: 'A', suggested: 6, final: 8 }]);
     expect(db.query('SELECT COUNT(*) AS n FROM production_plan_flags').get()).toEqual({ n: 1 });
     expect(db.query('SELECT order_number AS n FROM production_plans').get()).toEqual({ n: 1 });
+    expect(db.query('SELECT number FROM production_order_numbers').all()).toEqual([{ number: 1 }]);
   });
 });

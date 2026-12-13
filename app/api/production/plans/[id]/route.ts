@@ -52,7 +52,7 @@ export async function DELETE(request: NextRequest, { params }: Context) {
   if (!auth.ok) return auth.response;
   const id = Number((await params).id) || 0;
   try {
-    deletePlan(getDb(), id);
+    deletePlan(getDb(), id, { admin: auth.session.role === 'admin' });
     captureEvent(auth.session.sub, 'production_plan_deleted', { planId: id });
     return NextResponse.json({ ok: true });
   } catch (error) {

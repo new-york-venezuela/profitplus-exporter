@@ -14,7 +14,7 @@ sqlite.exec('PRAGMA foreign_keys = ON;');
 const db = drizzle(sqlite, { schema });
 
 beforeAll(() => { migrate(db, { migrationsFolder: './migrations/sqlite' }); });
-beforeEach(() => { sqlite.exec('DELETE FROM production_plans'); sqlite.exec('DELETE FROM production_skus'); });
+beforeEach(() => { sqlite.exec('DELETE FROM production_order_numbers'); sqlite.exec('DELETE FROM production_plans'); sqlite.exec('DELETE FROM production_skus'); });
 
 const plan = (bakeDate = '2026-12-14'): NewPlan => ({
   bakeDate, deliveryDates: ['2026-12-15'], dataThrough: '2026-12-12', skus: [{ code: 'A', name: 'Pan' }, { code: 'B', name: 'Baguette' }],
@@ -90,6 +90,14 @@ describe('production repo', () => {
     reopenPlan(db, id);
     expect(() => deletePlan(db, id)).toThrow(PlanLockedError);
     expect(() => deletePlan(db, 999)).toThrow(PlanNotFoundError);
+  });
+  test('an admin can delete an order; its date is free and its number is never used again', () => {
+    const id = createPlan(db, plan(), 'Ana');
+    approvePlan(db, id, 'Ana', 1);
+    setFlag(db, createPlan(db, plan('2026-12-16'), 'Ana'), 'C1', 'A', true);
+    deletePlan(db, id, { admin: true });
+    expect(readPlan(db, id)).toBeNull();
+    expect(approvePlan(db, createPlan(db, plan(), 'Ana'), 'Ana', 2)).toBe(2);
   });
   test('unknown plan', () => {
     expect(readPlan(db, 999)).toBeNull();

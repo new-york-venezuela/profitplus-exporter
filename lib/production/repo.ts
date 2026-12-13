@@ -1,6 +1,6 @@
 import { and, desc, eq, max } from 'drizzle-orm';
 import {
-  productionPlanFlags as flagT, productionPlanItems as itemT, productionPlans as planT, productionSkus as skuT,
+  productionOrderNumbers as numberT, productionPlanFlags as flagT, productionPlanItems as itemT, productionPlans as planT, productionSkus as skuT,
 } from '@/lib/db/schema';
 import type { AppDb } from '@/lib/geo/routes-repo';
 import type { IsoDate, NewPlan, Plan } from './types';
@@ -99,20 +99,23 @@ export function setFlag(db: AppDb, planId: number, customerCode: string, sku: st
 export function approvePlan(db: AppDb, planId: number, userName: string, now: number): number {
   return db.transaction(tx => {
     const p = draftPlan(tx, planId);
-    const last = tx.select({ n: max(planT.orderNumber) }).from(planT).get()?.n ?? 0;
-    const orderNumber = p.orderNumber ?? last + 1;
+    let orderNumber = p.orderNumber;
+    if (orderNumber === null) {
+      orderNumber = (tx.select({ n: max(numberT.number) }).from(numberT).get()?.n ?? 0) + 1;
+      tx.insert(numberT).values({ number: orderNumber }).run();
+    }
     tx.update(planT).set({ status: 'approved', orderNumber, approvedBy: userName, approvedAt: now }).where(eq(planT.id, planId)).run();
     return orderNumber;
   });
 }
 
-/** Only a draft that never got an order number: an order that existed once stays on record. */
-export function deletePlan(db: AppDb, planId: number): void {
+/** An order that existed stays on record unless an admin removes it. */
+export function deletePlan(db: AppDb, planId: number, by: { admin: boolean } = { admin: false }): void {
   db.transaction(tx => {
-    if (findPlan(tx, planId).orderNumber !== null) {
-      throw new PlanLockedError('Solo se puede eliminar un borrador que nunca fue aprobado');
+    if (findPlan(tx, planId).orderNumber !== null && !by.admin) {
+      throw new PlanLockedError('Solo un administrador puede eliminar una orden');
     }
-    tx.delete(planT).where(eq(planT.id, planId)).run(); // lines, customers and flags cascade
+    tx.delete(planT).where(eq(planT.id, planId)).run(); // items and flags cascade
   });
 }
 

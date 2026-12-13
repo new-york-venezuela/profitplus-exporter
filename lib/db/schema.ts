@@ -342,6 +342,11 @@ export const productionPlans = sqliteTable('production_plans', {
   opportunities: text('opportunities').notNull().default('[]'),  // JSON Opportunity[]
 });
 
+/** Every order number ever issued, so deleting an order never hands its number to another. */
+export const productionOrderNumbers = sqliteTable('production_order_numbers', {
+  number: integer('number').primaryKey(),
+});
+
 export const productionPlanItems = sqliteTable('production_plan_items', {
   id:        integer('id').primaryKey({ autoIncrement: true }),
   planId:    integer('plan_id').notNull().references(() => productionPlans.id, { onDelete: 'cascade' }),

@@ -8,23 +8,24 @@ const { PlanWorkspace } = await import('../components/plan-workspace');
 
 const calls: { method: string; body?: { action: string } }[] = [];
 let failLines = false;
+let served = fixture();
 let holdApprove: (() => void) | null = null;
 let hold = false;
 beforeEach(() => {
-  calls.length = 0; failLines = false; hold = false; holdApprove = null;
+  calls.length = 0; served = fixture(); failLines = false; hold = false; holdApprove = null;
   globalThis.fetch = mock(async (_url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, body });
     if (body?.action === 'quantity' && failLines) return Response.json({ error: 'No se pudo guardar' }, { status: 500 });
     if (body?.action === 'approve' && hold) await new Promise<void>(r => { holdApprove = r; });
-    return Response.json(method === 'DELETE' ? { ok: true } : fixture());
+    return Response.json(method === 'DELETE' ? { ok: true } : served);
   }) as unknown as typeof fetch;
 });
 afterEach(cleanup);
 
-const open = async (onBack = () => {}) => {
-  render(<PlanWorkspace planId={1} onBack={onBack} />);
+const open = async (onBack = () => {}, isAdmin = false) => {
+  render(<PlanWorkspace planId={1} isAdmin={isAdmin} onBack={onBack} />);
   await waitFor(() => screen.getByRole('button', { name: '1. Cantidades' }));
 };
 const actions = () => calls.map(c => c.body?.action).filter(Boolean);
@@ -61,6 +62,18 @@ describe('PlanWorkspace', () => {
     await open(onBack);
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar borrador' }));
     expect(calls.some(c => c.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+    await waitFor(() => expect(onBack).toHaveBeenCalled());
+  });
+  test('only an admin can delete an order, and is told the number will not be reused', async () => {
+    served = fixture({ status: 'approved', orderNumber: 1 });
+    await open();
+    expect(screen.queryByRole('button', { name: /Eliminar/ })).toBeNull();
+    cleanup();
+    const onBack = mock(() => {});
+    await open(onBack, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar orden' }));
+    screen.getByText(/OP-0001.*no se volverá a usar/);
     fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
     await waitFor(() => expect(onBack).toHaveBeenCalled());
   });

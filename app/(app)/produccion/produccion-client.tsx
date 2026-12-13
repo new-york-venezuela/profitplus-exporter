@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { PlanWorkspace } from './components/plan-workspace';
 import { SetupForm } from './components/setup-form';
 
-export function ProduccionClient() {
+export function ProduccionClient({ isAdmin }: { isAdmin: boolean }) {
   const router = useRouter();
   const planId = Number(useSearchParams().get('plan')) || null;
 
@@ -13,7 +13,7 @@ export function ProduccionClient() {
       <h1 className="text-2xl font-bold text-gray-900 print:hidden">Plan de producción</h1>
       {planId === null
         ? <SetupForm onOpen={id => router.push(`/produccion?plan=${id}`)} />
-        : <PlanWorkspace key={planId} planId={planId} onBack={() => router.push('/produccion')} />}
+        : <PlanWorkspace key={planId} planId={planId} isAdmin={isAdmin} onBack={() => router.push('/produccion')} />}
     </div>
   );
 }
