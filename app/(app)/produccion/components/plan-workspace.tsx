@@ -81,7 +81,7 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
 
   return (
     <div className="flex flex-col gap-4">
-      <button type="button" className="self-start text-sm text-blue-700 underline" onClick={onBack}>← Planes</button>
+      <button type="button" className="self-start text-sm text-blue-700 underline print:hidden" onClick={onBack}>← Planes</button>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {saveError && (
         <p role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -91,8 +91,8 @@ export function PlanWorkspace({ planId, onBack }: { planId: number; onBack: () =
       )}
       {plan && (
         <>
-          <PlanBanner plan={plan} />
-          <div className="flex flex-wrap gap-2">
+          <div className="print:hidden"><PlanBanner plan={plan} /></div>
+          <div className="flex flex-wrap gap-2 print:hidden">
             {(Object.keys(TABS) as Tab[]).map(t => (
               <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}
                 className={`min-h-11 rounded-md border px-4 text-sm ${tab === t ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-900'}`}>

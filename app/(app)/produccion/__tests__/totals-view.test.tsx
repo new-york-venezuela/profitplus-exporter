@@ -40,6 +40,28 @@ describe('TotalsView', () => {
   });
 });
 
+describe('printing the order', () => {
+  const approved = () => fixture({ status: 'approved', orderNumber: 1, approvedBy: 'Ana', approvedAt: Date.UTC(2026, 11, 13, 18) });
+  test('an approved order can be printed, with who approved it and when', () => {
+    const print = mock(() => {});
+    window.print = print;
+    render(<TotalsView plan={approved()} patch={patch()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir orden' }));
+    expect(print).toHaveBeenCalled();
+    screen.getByText(/Horneado 2026-12-14 · Entrega mar 15 · Aprobada por Ana el 13\/12\/2026/);
+  });
+  test('a draft has no print button', () => {
+    render(<TotalsView plan={fixture()} patch={patch()} />);
+    expect(screen.queryByRole('button', { name: 'Imprimir orden' })).toBeNull();
+  });
+  test('error column, breakdown and buttons stay off the paper', () => {
+    render(<TotalsView plan={approved()} patch={patch()} />);
+    expect(screen.getByText('Error típico').className).toContain('print:hidden');
+    expect(screen.getByText('Desglose mar 15').closest('section')!.className).toContain('print:hidden');
+    expect(screen.getByRole('button', { name: 'Reabrir plan' }).parentElement!.className).toContain('print:hidden');
+  });
+});
+
 describe('PlanBanner', () => {
   test('stale data shows a warning', () => {
     render(<PlanBanner plan={fixture({ dataThrough: '2026-12-08' })} today="2026-12-14" />);

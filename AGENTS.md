@@ -561,7 +561,8 @@ snapshot in SQLite (`production_*` tables), so numbers never move during review.
 - **Opportunity**: the Productos Matriz peer rule (`lib/productos/matriz-expected.ts`) over the last 56 days; return warning above `RETURN_RATE_ALERT`.
 - **Typical error**: the rules replayed over the previous 8 weeks; fewer than 4 testable days is "Sin datos", never 0%.
 - Approved plans are locked (409); reopening keeps the order number. A draft that never had an order number can be deleted (to redo a bake date);
-  an order that existed once stays. Sales are not true demand: a sold-out day looks like low demand.
+  an order that existed once stays.
+- An approved order prints (or saves as PDF) through the browser: `Imprimir orden` on Totales; `print:hidden` keeps everything but the order off paper. Sales are not true demand: a sold-out day looks like low demand.
 
 ## Estados de cuenta (`/estados-de-cuenta`)
 

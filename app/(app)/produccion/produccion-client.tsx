@@ -10,7 +10,7 @@ export function ProduccionClient() {
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col gap-4">
-      <h1 className="text-2xl font-bold text-gray-900">Plan de producción</h1>
+      <h1 className="text-2xl font-bold text-gray-900 print:hidden">Plan de producción</h1>
       {planId === null
         ? <SetupForm onOpen={id => router.push(`/produccion?plan=${id}`)} />
         : <PlanWorkspace key={planId} planId={planId} onBack={() => router.push('/produccion')} />}

@@ -1,5 +1,6 @@
 'use client';
 
+import { localIsoDate } from '@/lib/local-date';
 import { totalsOf } from '@/lib/production/view';
 import { orderLabel } from './setup-form';
 import { card, primaryButton, QuantityInput, secondaryButton, shortDay, table, td, th, useSingleFlight, type ViewProps } from './shared';
@@ -26,13 +27,19 @@ export function TotalsView({ plan, patch }: ViewProps) {
         <h2 className="p-4 text-lg font-semibold text-gray-900">
           {approved && plan.orderNumber ? `Orden de producción ${orderLabel(plan.orderNumber)} · Aprobada por ${plan.approvedBy ?? ''}` : 'Total a hornear'}
         </h2>
+        {approved && (
+          <p className="hidden px-4 pb-3 text-sm text-gray-800 print:block">
+            Horneado {plan.bakeDate} · Entrega {plan.deliveryDates.map(shortDay).join(' y ')} · Aprobada por {plan.approvedBy ?? ''}
+            {plan.approvedAt ? ` el ${localIsoDate(new Date(plan.approvedAt)).split('-').reverse().join('/')}` : ''}
+          </p>
+        )}
         <table className={table}>
           <thead>
             <tr>
               <th scope="col" className={th}>SKU</th>
               {plan.deliveryDates.map(d => <th key={d} scope="col" className={th}>{shortDay(d)}</th>)}
               <th scope="col" className={th}>Hornear</th>
-              <th scope="col" className={th}>Error típico</th>
+              <th scope="col" className={`${th} print:hidden`}>Error típico</th>
             </tr>
           </thead>
           <tbody>
@@ -41,7 +48,7 @@ export function TotalsView({ plan, patch }: ViewProps) {
                 <th scope="row" className={`${td} font-medium text-gray-900`}>{r.name}</th>
                 {plan.deliveryDates.map(d => <td key={d} className={td}>{r.byDate[d].total}</td>)}
                 <td className={`${td} font-bold`}>{r.total}</td>
-                <td className={td}>{r.error === null ? 'Sin datos' : `±${Math.round(r.error * 100)}%`}</td>
+                <td className={`${td} print:hidden`}>{r.error === null ? 'Sin datos' : `±${Math.round(r.error * 100)}%`}</td>
               </tr>
             ))}
           </tbody>
@@ -50,14 +57,14 @@ export function TotalsView({ plan, patch }: ViewProps) {
               <th scope="row" className={`${td} font-bold`}>Total</th>
               {plan.deliveryDates.map(d => <td key={d} className={`${td} font-bold`}>{rows.reduce((t, r) => t + r.byDate[d].total, 0)}</td>)}
               <td className={`${td} font-bold`}>{rows.reduce((t, r) => t + r.total, 0)}</td>
-              <td className={td} />
+              <td className={`${td} print:hidden`} />
             </tr>
           </tfoot>
         </table>
       </section>
 
       {plan.deliveryDates.map(date => (
-        <section key={date} className={`${card} overflow-x-auto`}>
+        <section key={date} className={`${card} overflow-x-auto print:hidden`}>
           <h3 className="p-4 text-sm font-semibold text-gray-900">Desglose {shortDay(date)}</h3>
           <table className={table}>
             <thead>
@@ -87,7 +94,8 @@ export function TotalsView({ plan, patch }: ViewProps) {
         </section>
       ))}
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3 print:hidden">
+        {approved && <button type="button" className={primaryButton} onClick={() => window.print()}>Imprimir orden</button>}
         {!approved && pending > 0 && <span className="text-sm text-gray-600">{pending} clientes sin revisar usan la cantidad sugerida.</span>}
         {approved
           ? <button type="button" className={secondaryButton} disabled={busy} onClick={() => run(() => patch({ action: 'reopen' }))}>Reabrir plan</button>
