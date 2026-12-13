@@ -25,6 +25,16 @@ describe('customerContext', () => {
   test('no peer group', () => {
     expect(context({ customers: [customer('P1'), customer('LOW')] })).toMatchObject({ similar: null, opportunity: false });
   });
+  test('no opportunity when similar stores buy under one unit a week', () => {
+    const tiny = [
+      ...codes.slice(0, 5).flatMap(c => [sale(c, 'A', 50), sale(c, 'B', 2)]),
+      sale('LOW', 'A', 100),
+    ];
+    const out = customerContext({
+      customers: codes.map(customer), sales: tiny, returns: [], skus: ['B'], codes: ['LOW'], through: THROUGH,
+    }).get('LOW')![0];
+    expect(out).toMatchObject({ weekly: 0, similar: 0, opportunity: false });
+  });
   test('return rate is returned over sold', () => {
     expect(context({ returns: [sale('LOW', 'B', 0.9)] }).returnRate).toBeCloseTo(0.09);
   });
@@ -44,6 +54,9 @@ describe('typicalErrors', () => {
   });
   test('steady demand has zero error', () => {
     expect(typicalErrors(input(['A'])).A).toBe(0);
+  });
+  test('is measured even when the data ends weeks before the delivery date', () => {
+    expect(typicalErrors({ ...input(['A']), deliveryDates: ['2027-02-16'] }).A).toBe(0);
   });
   test('sku with no history is null, not 0', () => {
     expect(typicalErrors(input(['NEW'])).NEW).toBeNull();

@@ -1,5 +1,6 @@
 import { buildPeerContext, expectedUnits, flagOf } from '@/lib/productos/matriz-expected';
 import { addDays } from '@/lib/seguimiento/iso-date';
+import { windowDates } from './calendar';
 import { suggest, type SuggestInput } from './forecast';
 import type { Customer, IsoDate, SaleDay, SkuContext } from './types';
 
@@ -41,20 +42,20 @@ export function customerContext(input: {
       sku,
       weekly: Math.round(units / CONTEXT_WEEKS),
       similar: expected === null ? null : Math.round(expected / CONTEXT_WEEKS),
-      opportunity: flagOf(units, expected) !== null,
+      // Under one unit a week there is nothing to tell a seller.
+      opportunity: flagOf(units, expected) !== null && Math.round((expected ?? 0) / CONTEXT_WEEKS) >= 1,
       returnRate: units > 0 ? (returned.get(key(code, sku)) ?? 0) / units : null,
     };
   })]));
 }
 
-/** Replays `suggest` on past delivery days, each with only the data available the day before. */
+/** Replays `suggest` on past delivery days (same weekdays), each with only the data available the day before. */
 export function typicalErrors(input: SuggestInput): Record<string, number | null> {
   const points = new Map<string, number[]>(input.skus.map(s => [s, []]));
   const active = new Set(input.customers.filter(c => !c.inactive).map(c => c.code));
   for (const delivery of input.deliveryDates) {
-    for (let week = 1; week <= REPLAY_WEEKS; week++) {
-      const date = addDays(delivery, -7 * week);
-      if (date > input.through) continue;
+    // The last weeks that have data, however far ahead the delivery date is.
+    for (const date of windowDates(delivery, input.through, input.dataFrom, REPLAY_WEEKS)) {
       const actual = new Map<string, number>();
       for (const s of input.sales) {
         if (s.date === date && active.has(s.customerCode)) actual.set(s.sku, (actual.get(s.sku) ?? 0) + s.units);
